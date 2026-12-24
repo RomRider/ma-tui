@@ -356,6 +356,7 @@ async fn main() -> Result<()> {
                     output_buffer_frames: config.output_buffer_frames,
                     volume: config.volume,
                     muted: false,
+                    schema: Some(api.schema_handle()),
                 },
                 Some(std::sync::Arc::new(spectrum.clone())),
             )?)

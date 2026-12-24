@@ -82,6 +82,7 @@ async fn check_output(device: Option<&str>, output_buffer_frames: Option<u32>) {
             output_buffer_frames,
             volume: 30,
             muted: false,
+            schema: None,
         },
         Some(Arc::new(spectrum.clone())),
     )

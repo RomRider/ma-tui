@@ -124,6 +124,11 @@ impl ApiClient {
         self.schema().is_some_and(|schema| schema >= minimum)
     }
 
+    /// The schema for something that outlives this borrow; 0 until known.
+    pub fn schema_handle(&self) -> std::sync::Arc<std::sync::atomic::AtomicU32> {
+        self.schema.clone()
+    }
+
     /// Read `/info` again, so `schema` follows a server that was upgraded
     /// while this client was running.
     pub async fn refresh_schema(&self) -> Result<()> {
