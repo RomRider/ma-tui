@@ -591,6 +591,44 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
     .draw(frame, app, area);
 }
 
+/// The buttons of the player that fit in `width`: what each says, the key it
+/// stands for and whether what it switches is on. Without the mouse they would
+/// do nothing, so there are none.
+fn buttons(app: &App, width: u16) -> Vec<(&'static str, KeyCode, bool)> {
+    if !app.mouse.enabled {
+        return Vec::new();
+    }
+    let queue = &app.queue_details;
+    let repeats = matches!(queue["repeat_mode"].as_str(), Some("all" | "one"));
+    let liked = queue["current_item"]["media_item"]["favorite"] == true;
+    let mut buttons = vec![
+        ("[Prev]", KeyCode::Char('<'), false),
+        ("[Play/Pause]", KeyCode::Char(' '), false),
+        ("[Next]", KeyCode::Char('>'), false),
+        (
+            "[Shuffle]",
+            KeyCode::Char('z'),
+            queue["shuffle_enabled"] == true,
+        ),
+        ("[Repeat]", KeyCode::Char('l'), repeats),
+        ("[Like]", KeyCode::Char('F'), liked),
+        ("[Vol-]", KeyCode::Char('-'), false),
+        ("[Vol+]", KeyCode::Char('+'), false),
+    ];
+    let fits = |buttons: &[(&str, KeyCode, bool)]| {
+        let wide: usize = buttons.iter().map(|(label, ..)| label.len() + 1).sum();
+        wide <= width as usize + 1
+    };
+    if !fits(&buttons) {
+        // The title of the player has these two, and the menu the third.
+        buttons.drain(3..6);
+    }
+    if !fits(&buttons) {
+        buttons.clear();
+    }
+    buttons
+}
+
 fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
     app.mouse.add(area, Spot::Player);
     let palette = app.palette;
@@ -690,6 +728,40 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
     {
         byline.push(Span::styled(format!(" · {chapter}"), dim));
     }
+    let status = ui::status_line(app);
+    let mut below = Line::styled(status.clone(), dim);
+    let buttons = buttons(app, text.width);
+    let wide: usize = buttons.iter().map(|(label, ..)| label.len() + 1).sum();
+    if wide > 0 {
+        let start = (text.width as usize - (wide - 1)) / 2;
+        let mut x = text.x + start as u16;
+        let mut row = vec![Span::raw(" ".repeat(start))];
+        if ui::columns(&status) + 2 <= start {
+            let gap = start - ui::columns(&status);
+            row = vec![Span::styled(status, dim), Span::raw(" ".repeat(gap))];
+        } else {
+            // A long message, such as an error, is shown whole above them.
+            byline = vec![Span::styled(status, dim)];
+        }
+        for (label, code, on) in buttons {
+            let button = Rect {
+                x,
+                y: text.y + 2,
+                width: label.len() as u16,
+                height: 1,
+            };
+            app.mouse.add(button.intersection(area), Spot::Key(code));
+            x += button.width + 1;
+            let colour = if on {
+                palette.accent
+            } else {
+                palette.foreground
+            };
+            row.push(Span::styled(label, Style::default().fg(colour)));
+            row.push(Span::raw(" "));
+        }
+        below = Line::from(row);
+    }
     frame.render_widget(
         Paragraph::new(vec![
             Line::styled(
@@ -699,7 +771,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
                     .add_modifier(Modifier::BOLD),
             ),
             Line::from(byline),
-            Line::styled(ui::status_line(app), dim),
+            below,
         ]),
         text,
     );
