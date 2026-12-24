@@ -137,7 +137,8 @@ library. The default is `layout = "classic"`.
 The mouse works in both layouts. A click selects a row and a click on the selected
 row does what Enter does; in the `panes` sidebar one click is enough. The wheel
 moves through the list under the pointer, and changes the volume over the player.
-In the `panes` layout, **‹ Back** in a pane's title leaves it. Click the progress bar to seek, the play state to pause or resume, and right-click
+In the `panes` layout, **‹ Back** in a pane's title leaves it, and the
+**Queue** box shows the queue and hides it again. Click the progress bar to seek, the play state to pause or resume, and right-click
 an item for its playback menu. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.
 

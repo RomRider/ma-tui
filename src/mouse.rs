@@ -30,6 +30,8 @@ pub enum Spot {
     Back,
     /// Return from the search results or the queue to the browser.
     Browser,
+    /// Show the queue, or what it covers when it is already there.
+    Queue,
     /// A label that stands for a key.
     Key(KeyCode),
     Progress,
@@ -173,7 +175,7 @@ fn wheel(app: &mut App, spot: Spot, down: bool) -> Option<Action> {
             };
             Some(Action::None)
         }
-        Spot::Key(_) | Spot::Back | Spot::Browser => None,
+        Spot::Key(_) | Spot::Back | Spot::Browser | Spot::Queue => None,
     }
 }
 
@@ -254,6 +256,14 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action
         }
         Spot::Browser => {
             show(app, Pane::Music);
+            Some(Action::None)
+        }
+        Spot::Queue => {
+            app.focus = if app.focus == Focus::Queue {
+                app.content
+            } else {
+                Focus::Queue
+            };
             Some(Action::None)
         }
         Spot::Key(code) => Some(press(app, code)),
