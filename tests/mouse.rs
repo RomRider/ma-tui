@@ -492,3 +492,22 @@ fn a_double_click_and_enter_do_what_is_configured() {
     assert!(enter(&mut app) == Action::None);
     assert_eq!(app.status, "Select an available speaker first");
 }
+
+#[test]
+fn a_right_click_opens_the_menu_whatever_a_double_click_does() {
+    use ma_tui::config::TrackAction;
+    for (layout, rows) in [
+        (Layout::Classic, &["[track] 01"][..]),
+        (Layout::Panes, &["track 01", "album 01", "artist 01"][..]),
+    ] {
+        for configured in [TrackAction::Menu, TrackAction::PlayFromHere] {
+            let mut app = app(layout);
+            app.track_action = configured;
+            found(&mut app);
+            for row in rows {
+                assert!(send(&mut app, row, RIGHT) == Some(Action::None));
+                assert!(app.menu.take().is_some(), "{row}");
+            }
+        }
+    }
+}
