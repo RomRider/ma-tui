@@ -29,6 +29,7 @@ impl Drop for Restore {
         let _ = terminal::disable_raw_mode();
         let _ = execute!(
             io::stdout(),
+            event::DisableMouseCapture,
             event::DisableBracketedPaste,
             terminal::LeaveAlternateScreen,
             cursor::Show
@@ -64,6 +65,7 @@ pub fn run(
             let _ = terminal::disable_raw_mode();
             let _ = execute!(
                 io::stdout(),
+                event::DisableMouseCapture,
                 event::DisableBracketedPaste,
                 terminal::LeaveAlternateScreen,
                 cursor::Show
@@ -82,6 +84,10 @@ pub fn run(
         event::EnableBracketedPaste,
         cursor::Hide
     )?;
+    // The settings are all typing, where selecting text matters more.
+    if app.mouse.enabled && app.settings.is_none() {
+        execute!(io::stdout(), event::EnableMouseCapture)?;
+    }
     let backend = ratatui::backend::CrosstermBackend::new(io::stdout());
     let mut terminal = ratatui::Terminal::new(backend)?;
     let theme_paths = crate::theme::paths();
@@ -185,6 +191,13 @@ pub fn run(
                     app.paste(&text);
                     Action::None
                 }
+                event::Event::Mouse(mouse) => match crate::mouse::event(&mut app, mouse) {
+                    Some(action) => {
+                        dirty = true;
+                        action
+                    }
+                    None => Action::None,
+                },
                 // A resize invalidates the whole frame, not just what changed.
                 event::Event::Resize(..) => {
                     dirty = true;
