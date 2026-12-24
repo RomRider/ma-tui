@@ -506,8 +506,9 @@ impl App {
                         self.content = Focus::Music;
                         return self.music.open(target, &media);
                     }
+                    return crate::music::activate(self, &media);
                 }
-                if matches!(key.code, KeyCode::Enter | KeyCode::Char('P')) {
+                if key.code == KeyCode::Char('P') {
                     return crate::music::choose(self, &media);
                 }
                 // Queue shortcuts require a speaker; the full playback menu
@@ -968,6 +969,7 @@ pub struct App {
     /// How the spectrum is drawn, from configuration.
     pub spectrum_style: crate::config::Spectrum,
     pub layout: crate::config::Layout,
+    pub track_action: crate::config::TrackAction,
     /// Where the last frame put things, for the mouse.
     pub mouse: crate::mouse::Mouse,
     /// Name the keys at the bottom; off leaves one status line.
@@ -1029,6 +1031,7 @@ impl Default for App {
             artwork_area: None,
             spectrum_style: crate::config::Spectrum::default(),
             layout: crate::config::Layout::default(),
+            track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
             key_hints: true,
             scrolling: false,

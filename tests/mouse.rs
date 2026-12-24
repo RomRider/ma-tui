@@ -431,3 +431,64 @@ fn a_small_window_shows_one_panel_of_results() {
     let text = draw(&mut app);
     assert!(text.contains("Albums · 3 · 2 of 4") && text.contains("album 02"));
 }
+
+#[test]
+fn a_double_click_and_enter_do_what_is_configured() {
+    use crossterm::event::{KeyCode, KeyEvent};
+    use ma_tui::config::TrackAction;
+    let mut app = app(Layout::Panes);
+    let track = |index: usize| {
+        Media::parse(
+            &json!({"name": format!("Song {index}"), "item_id": index.to_string(),
+                "provider": "library", "uri": format!("library://track/{index}")}),
+            "track",
+        )
+    };
+    let album = Media::parse(
+        &json!({"name": "Album", "item_id": "7", "provider": "library",
+            "uri": "library://album/7"}),
+        "album",
+    );
+    let _ = app.music.open(album.open.clone().unwrap(), &album);
+    let generation = app.music.generation;
+    app.music
+        .apply(generation, Ok(((0..4).map(track).collect(), None)));
+    let enter = |app: &mut App| app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let uri = || String::from("library://track/2");
+    for (configured, expected) in [
+        (TrackAction::Play, Action::Play(uri())),
+        (
+            TrackAction::PlayFromHere,
+            Action::PlayFrom {
+                collection: "library://album/7".into(),
+                start: uri(),
+            },
+        ),
+        (TrackAction::PlayNext, Action::PlayNext(uri())),
+        (TrackAction::AddToQueue, Action::Enqueue(uri())),
+    ] {
+        app.track_action = configured;
+        app.mouse.clicked = None;
+        assert!(send(&mut app, "Song 2", CLICK) == Some(Action::None));
+        assert!(send(&mut app, "Song 2", CLICK) == Some(expected.clone()));
+        // The third click of a triple-click does not do it again.
+        assert!(send(&mut app, "Song 2", CLICK) == Some(Action::None));
+        // Nor does a click on the selected row some time later.
+        let (_, _, at) = app.mouse.clicked.as_mut().unwrap();
+        *at -= std::time::Duration::from_secs(1);
+        assert!(send(&mut app, "Song 2", CLICK) == Some(Action::None));
+        assert!(enter(&mut app) == expected);
+        assert!(app.menu.is_none());
+    }
+    // The menu stays one step away.
+    send(&mut app, "Song 2", RIGHT);
+    assert!(app.menu.take().is_some());
+
+    // Outside an album or playlist nothing says what comes next.
+    app.track_action = TrackAction::PlayFromHere;
+    found(&mut app);
+    assert!(enter(&mut app) == Action::Play("library://track/0".into()));
+    app.players.clear();
+    assert!(enter(&mut app) == Action::None);
+    assert_eq!(app.status, "Select an available speaker first");
+}

@@ -137,12 +137,19 @@ one is shown at a time and **Tab** leads to the next. The default is
 `layout = "classic"`.
 
 The mouse works in both layouts. A click selects a row and a click on the selected
-row does what Enter does; in the `panes` sidebar one click is enough. The wheel
+row does what Enter does, except that a track or anything else that plays needs a
+double-click; in the `panes` sidebar one click is enough. The wheel
 moves through the list under the pointer, and changes the volume over the player.
 In the `panes` layout, **‹ Back** in a pane's title leaves it, and the
 **Queue** box shows the queue and hides it again. The player there has buttons too. Click the progress bar to seek, the play state to pause or resume, and right-click
 an item for its playback menu. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.
+
+`track_action` sets what Enter and a double-click do with a track, station or
+episode: `"menu"` (the default) opens its menu, `"play"` replaces the queue with
+it, `"play_from_here"` also queues what follows it in an album or playlist,
+`"play_next"` puts it after the current item and `"add_to_queue"` at the end.
+**P** and a right-click always open the menu.
 
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently
@@ -172,7 +179,7 @@ playback.
 | ( / ) | Previous / next chapter of the playing audiobook or episode; ( restarts the current chapter after its first few seconds |
 | / | Search; Enter submits, Esc cancels |
 | b / F3 | Open music browser |
-| Enter in music/search | Open a collection/folder, or open a playable item's menu |
+| Enter in music/search | Open a collection/folder, or open a playable item's menu (see `track_action`) |
 | P in music/search | Open the full playback menu for the highlighted item |
 | H in an album or playlist | Replace the queue with it, starting at the highlighted track |
 | Delete in an editable playlist | Remove the highlighted track from the playlist, after asking |

@@ -26,6 +26,22 @@ pub enum Layout {
     Panes,
 }
 
+/// What Enter and a double-click do with something that plays rather than opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackAction {
+    /// Ask, with everything that can be done with it.
+    #[default]
+    Menu,
+    /// Replace the queue with it.
+    Play,
+    /// In an album or playlist, replace the queue with it and all that follows.
+    /// Anywhere else, `Play`.
+    PlayFromHere,
+    PlayNext,
+    AddToQueue,
+}
+
 /// How album art is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -72,6 +88,7 @@ pub struct Config {
     pub key_hints: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
     pub mouse: bool,
+    pub track_action: TrackAction,
     /// Expose playback to desktop media keys and bars over D-Bus.
     pub mpris: bool,
     /// Show a desktop notification when the playing track changes.
@@ -93,6 +110,7 @@ impl Default for Config {
             layout: Layout::default(),
             key_hints: true,
             mouse: true,
+            track_action: TrackAction::default(),
             mpris: true,
             notifications: false,
         }

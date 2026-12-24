@@ -387,6 +387,7 @@ async fn main() -> Result<()> {
             spectrum_style: config.spectrum,
             key_hints: config.key_hints,
             layout: config.layout,
+            track_action: config.track_action,
             mouse: ma_tui::mouse::Mouse::new(config.mouse),
             // The library is where browsing starts when it has a pane.
             focus: match config.layout {
