@@ -142,7 +142,7 @@ double-click; in the `panes` sidebar one click is enough. The wheel
 moves through the list under the pointer, and changes the volume over the player.
 In the `panes` layout, **‹ Back** in a pane's title leaves it, and the
 **Queue** box shows the queue and hides it again. The player there has buttons too. Click the progress bar to seek, the play state to pause or resume, and right-click
-an item for its playback menu. While MA-TUI has the mouse, hold Shift to select
+an item for its menu, in the queue too. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.
 
 `track_action` sets what Enter and a double-click do with a track, station or
@@ -201,6 +201,7 @@ playback.
 | F4 | Focus the queue pane |
 | Esc | Leave search, go back in the browser, or close a menu |
 | Enter in queue | Play highlighted existing queue item |
+| P in queue | Open the item's menu: play, move, remove, radio, library and lyrics |
 | Delete in queue | Remove highlighted item |
 | c in queue | Clear the active queue and stop playback |
 | Shift-J / Shift-K in queue | Move item down/up |

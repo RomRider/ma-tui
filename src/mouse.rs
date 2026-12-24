@@ -145,7 +145,7 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
         }
         MouseEventKind::Down(MouseButton::Right) => {
             let (_, spot) = app.mouse.at(column, row, |_| true)?;
-            let Spot::Row(pane @ (Pane::Music | Pane::Search), index) = spot else {
+            let Spot::Row(pane @ (Pane::Music | Pane::Search | Pane::Queue), index) = spot else {
                 return None;
             };
             if app.menu.is_some() || app.details.is_some() {

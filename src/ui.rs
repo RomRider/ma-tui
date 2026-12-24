@@ -700,6 +700,7 @@ impl App {
                 }
             }
             KeyCode::Char('r') => Action::Refresh,
+            KeyCode::Char('P') if self.focus == Focus::Queue => crate::music::choose_queued(self),
             KeyCode::Char('F') if self.connected => {
                 let media = crate::music::Media::parse(
                     &self.queue_details["current_item"]["media_item"],
@@ -1239,7 +1240,7 @@ fn hints(app: &App) -> &'static str {
             "Enter select speaker · Up/Down move · Tab change pane · b music · / search · F2 settings"
         }
         Focus::Queue => {
-            "Enter play item · Delete remove item · Shift-J/K move item · c clear queue · r reload · Tab change pane · b music"
+            "Enter play item · P item menu · Delete remove item · Shift-J/K move item · c clear queue · r reload · Tab change pane · b music"
         }
         Focus::Music if matches!(&app.music.page.target, crate::music::Target::Library { .. }) => {
             "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · [/] previous/next page · o sort · Ctrl-F filter · / search · Tab change pane"

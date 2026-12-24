@@ -1192,6 +1192,72 @@ pub fn choose(app: &mut App, media: &Media) -> Action {
             });
         }
     }
+    entries.extend(library_entries(media));
+    if app.focus == Focus::Music {
+        entries.extend(crate::playlists::entries(app, media));
+    }
+    // Reading about an item needs no speaker. Last, so it moves no other entry.
+    entries.extend(about_entries(media));
+    open_menu(app, &media.title, entries)
+}
+
+/// The menu of the selected queue item. It acts on that place in the queue, so
+/// unlike `choose` it offers nothing that would replace the queue by accident.
+pub fn choose_queued(app: &mut App) -> Action {
+    let Some(item) = app
+        .queue
+        .get(app.queue_cursor)
+        .filter(|item| !item.id.is_empty())
+        .cloned()
+    else {
+        return Action::None;
+    };
+    let mut entries = Vec::new();
+    if queue_player_available(app) {
+        let id = &item.id;
+        let moved = |shift: i32| json!({"queue_item_id": id, "pos_shift": shift});
+        let last = app.queue_cursor + 1 == app.queue.len();
+        for (shown, label, name, args) in [
+            (true, "Play now", "play_index", json!({"index": id})),
+            (app.queue_cursor > 0, "Move up", "move_item", moved(-1)),
+            (!last, "Move down", "move_item", moved(1)),
+            (
+                true,
+                "Remove from queue",
+                "delete_item",
+                json!({"item_id_or_index": id}),
+            ),
+        ] {
+            if shown {
+                entries.push(crate::controls::Entry {
+                    section: "This queue item",
+                    label: label.into(),
+                    action: Action::Command(crate::controls::Command::Queue {
+                        id: app.queue_id.clone(),
+                        name,
+                        args,
+                    }),
+                });
+            }
+        }
+    }
+    if let Some(media) = &item.media {
+        if media.kind == "track" && media.available && media.playable && !entries.is_empty() {
+            entries.push(crate::controls::Entry {
+                section: "This queue item",
+                label: "Start radio (replace queue)".into(),
+                action: Action::StartRadio(media.uri.clone()),
+            });
+        }
+        entries.extend(library_entries(media));
+        entries.extend(about_entries(media));
+    }
+    open_menu(app, &item.title, entries)
+}
+
+/// What can be done with an item in the library.
+fn library_entries(media: &Media) -> Vec<crate::controls::Entry> {
+    let mut entries = Vec::new();
     // Progress is a library fact, not a playback one, so it needs no speaker.
     if media.tracks_progress() {
         if let Some(item) = media.item() {
@@ -1243,10 +1309,12 @@ pub fn choose(app: &mut App, media: &Media) -> Action {
             },
         });
     }
-    if app.focus == Focus::Music {
-        entries.extend(crate::playlists::entries(app, media));
-    }
-    // Reading about an item needs no speaker. Last, so it moves no other entry.
+    entries
+}
+
+/// What there is to read about an item.
+fn about_entries(media: &Media) -> Vec<crate::controls::Entry> {
+    let mut entries = Vec::new();
     if crate::details::offered(&media.kind) && !media.uri.is_empty() {
         entries.push(crate::controls::Entry {
             section: "About",
@@ -1267,6 +1335,15 @@ pub fn choose(app: &mut App, media: &Media) -> Action {
             },
         });
     }
+    entries
+}
+
+/// Show these entries, aimed at the selected speaker.
+fn open_menu(app: &mut App, title: &str, entries: Vec<crate::controls::Entry>) -> Action {
+    let player = app
+        .players
+        .iter()
+        .find(|p| Some(&p.id) == app.selected_id.as_ref() && p.available && app.connected);
     if entries.is_empty() {
         app.status = if player.is_none() {
             "Select a speaker in Players first, then choose music".into()
@@ -1278,8 +1355,8 @@ pub fn choose(app: &mut App, media: &Media) -> Action {
     app.menu = Some(crate::controls::Menu {
         player: player.map(|p| p.id.clone()),
         title: match player {
-            Some(player) => format!("{} · on {}", media.title, player.name),
-            None => media.title.clone(),
+            Some(player) => format!("{title} · on {}", player.name),
+            None => title.to_owned(),
         },
         entries,
         cursor: 0,

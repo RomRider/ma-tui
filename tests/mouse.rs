@@ -511,3 +511,65 @@ fn a_right_click_opens_the_menu_whatever_a_double_click_does() {
         }
     }
 }
+
+#[test]
+fn a_right_click_in_the_queue_opens_that_items_menu() {
+    for layout in [Layout::Classic, Layout::Panes] {
+        let mut app = app(layout);
+        if layout == Layout::Panes {
+            app.focus = Focus::Queue;
+            app.content = Focus::Queue;
+        }
+        for (index, item) in app.queue.iter_mut().enumerate() {
+            item.media = Some(Media::parse(
+                &json!({"name": item.title, "item_id": index.to_string(), "provider": "library",
+                    "uri": format!("library://track/{index}")}),
+                "track",
+            ));
+        }
+        let labels = |app: &App| -> Vec<String> {
+            let menu = app.menu.as_ref().unwrap();
+            menu.entries.iter().map(|e| e.label.clone()).collect()
+        };
+        assert!(send(&mut app, "Queued 02", RIGHT) == Some(Action::None));
+        assert_eq!(app.queue_cursor, 2);
+        assert_eq!(
+            labels(&app),
+            [
+                "Play now",
+                "Move up",
+                "Move down",
+                "Remove from queue",
+                "Start radio (replace queue)",
+                "Add to favourites",
+                "Add to playlist…",
+                "Lyrics",
+            ]
+        );
+        let command = |name, args| {
+            Some(Action::Command(Command::Queue {
+                id: "queue".into(),
+                name,
+                args,
+            }))
+        };
+        assert!(
+            send(&mut app, "Remove from queue", CLICK)
+                == command("delete_item", json!({"item_id_or_index": "id2"}))
+        );
+        assert!(app.menu.is_none());
+        send(&mut app, "Queued 02", RIGHT);
+        assert!(
+            send(&mut app, "Move down", CLICK)
+                == command("move_item", json!({"queue_item_id": "id2", "pos_shift": 1}))
+        );
+        // The first item cannot go up.
+        send(&mut app, "Queued 00", RIGHT);
+        assert!(!labels(&app).contains(&"Move up".into()));
+        app.menu = None;
+        // Without a speaker only the library and reading entries are left.
+        app.players.clear();
+        send(&mut app, "Queued 00", RIGHT);
+        assert_eq!(labels(&app)[0], "Add to favourites");
+    }
+}
