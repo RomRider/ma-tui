@@ -318,21 +318,23 @@ async fn main() -> Result<()> {
             .await
             .ok();
     }
-    let mut setup = args.setup || token.is_none() || !path.exists();
-    loop {
-        if setup {
-            if let Some((next_config, next_token)) =
-                ma_tui::settings::run(config.clone(), token.clone(), &path)?
-            {
-                config = next_config;
-                token = Some(next_token);
-            } else if token.is_none() {
-                return Ok(());
-            }
+    if args.setup || token.is_none() || !path.exists() {
+        if let Some((next_config, next_token)) =
+            ma_tui::settings::run(config.clone(), token.clone(), &path)?
+        {
+            config = next_config;
+            token = Some(next_token);
         }
-        let Some(token_value) = token.as_ref() else {
-            return Ok(());
-        };
+    }
+    let Some(mut token) = token else {
+        return Ok(());
+    };
+    // Kept from one round to the next while its settings stay the same, so that
+    // changing others does not interrupt the music.
+    let mut speaker: Option<(ma_tui::audio::AudioHandle, ma_tui::visualizer::Analyzer)> = None;
+    let mut selected: Option<String> = None;
+    loop {
+        let token_value = &token;
         let api = ma_tui::api::ApiClient::new(&config.server, token_value)?;
         // The schema decides a few request shapes. Until it is known the 2.10.x
         // shapes are used, which newer servers also accept, so startup does not
@@ -343,10 +345,11 @@ async fn main() -> Result<()> {
                 let _ = api.refresh_schema().await;
             }
         });
-        // The visualizer analyzes only what this endpoint plays.
-        let spectrum = ma_tui::visualizer::Analyzer::new();
-        let audio = if (args.local || config.local_playback) && !args.remote_only {
-            Some(ma_tui::audio::start(
+        let local = (args.local || config.local_playback) && !args.remote_only;
+        if speaker.is_none() && local {
+            // The visualizer analyzes only what this endpoint plays.
+            let spectrum = ma_tui::visualizer::Analyzer::new();
+            let audio = ma_tui::audio::start(
                 ma_tui::audio::AudioConfig {
                     server: config.server.clone(),
                     token: token_value.clone(),
@@ -359,10 +362,9 @@ async fn main() -> Result<()> {
                     schema: Some(api.schema_handle()),
                 },
                 Some(std::sync::Arc::new(spectrum.clone())),
-            )?)
-        } else {
-            None
-        };
+            )?;
+            speaker = Some((audio, spectrum));
+        }
         // The server says when something changed; polling is the safety net.
         let (events, stream) = match ma_tui::events::Events::start(&config.server, token_value) {
             Ok((events, stream)) => (Some(events), Some(stream)),
@@ -374,8 +376,8 @@ async fn main() -> Result<()> {
         let requests = controller.requests.clone();
         let refresh = controller.requests.clone();
         let selection = controller.selection.clone();
-        let audio_status = audio.as_ref().map(|a| a.status.clone());
-        let local_id = if audio.is_some() {
+        let audio_status = speaker.as_ref().map(|(audio, _)| audio.status.clone());
+        let local_id = if speaker.is_some() {
             Some(config.player_id.as_str())
         } else {
             None
@@ -383,12 +385,7 @@ async fn main() -> Result<()> {
         let mut app = App {
             // Only real device output produces samples; a remote speaker
             // never routes audio through this machine.
-            spectrum: audio.as_ref().map(|_| spectrum.clone()),
-            spectrum_style: config.spectrum,
-            key_hints: config.key_hints,
-            layout: config.layout,
-            track_action: config.track_action,
-            mouse: ma_tui::mouse::Mouse::new(config.mouse),
+            spectrum: speaker.as_ref().map(|(_, spectrum)| spectrum.clone()),
             // The library is where browsing starts when it has a pane.
             focus: match config.layout {
                 ma_tui::config::Layout::Classic => ui::Focus::Players,
@@ -398,6 +395,30 @@ async fn main() -> Result<()> {
             local_endpoint: local_id.map(str::to_owned),
             ..App::default()
         };
+        ma_tui::settings::show(&mut app, &config);
+        if selected.is_some() {
+            app.selected_id = selected.take();
+            let _ = selection.send(app.selected_id.clone());
+        }
+        let editor = std::cell::RefCell::new(ma_tui::settings::Editor::new(
+            config.clone(),
+            Some(token.clone()),
+            &path,
+        ));
+        // The speaker gives up after repeated failures; leaving the settings
+        // is how to have it try again.
+        let gave_up = || {
+            audio_status
+                .as_ref()
+                .is_some_and(|status| status.borrow().state == "failed")
+        };
+        // What to go round again with, once the interface has ended.
+        let next = std::cell::RefCell::new(None);
+        let restart = |app: &mut App, config, token| {
+            *next.borrow_mut() = Some((config, token, app.selected_id.clone()));
+            app.exit = true;
+        };
+        let mut shown = config.clone();
         let server_base = config.server.trim_end_matches('/').to_owned();
         let (mut mpris_state, mut mpris_commands, mpris) = if config.mpris {
             let (state, receiver) =
@@ -416,7 +437,19 @@ async fn main() -> Result<()> {
         let result = ma_tui::terminal_ui::run(
             app,
             |app| {
-                let mut changed = false;
+                let (mut changed, saved) = editor.borrow_mut().poll(app);
+                if let Some((new, new_token)) = saved {
+                    if new_token == token
+                        && ma_tui::settings::only_display(&shown, &new)
+                        && !gave_up()
+                    {
+                        ma_tui::settings::show(app, &new);
+                        app.status = "Settings saved".into();
+                        shown = new;
+                    } else {
+                        restart(app, new, new_token);
+                    }
+                }
                 while let Ok(update) = controller.updates.try_recv() {
                     if let Some(action) = ma_tui::presentation::apply(app, update) {
                         let _ = refresh.try_send(ma_tui::controller::Request::new(
@@ -466,7 +499,18 @@ async fn main() -> Result<()> {
                 }
                 changed
             },
-            |app, action| dispatch(app, action, &requests, &selection),
+            |app, action| match action {
+                ui::Action::OpenSettings => editor.borrow_mut().open(app),
+                ui::Action::SaveSettings => editor.borrow_mut().save(app),
+                ui::Action::CloseSettings => {
+                    let mut editor = editor.borrow_mut();
+                    editor.close(app);
+                    if gave_up() {
+                        restart(app, editor.config().clone(), token.clone());
+                    }
+                }
+                action => dispatch(app, action, &requests, &selection),
+            },
         );
         if let Some(mpris) = mpris {
             mpris.shutdown().await;
@@ -475,12 +519,23 @@ async fn main() -> Result<()> {
         if let Some(events) = events {
             events.shutdown().await;
         }
-        if let Some(audio) = audio {
-            audio.shutdown().await;
+        let failed = gave_up();
+        let next = next.into_inner().filter(|_| result.is_ok());
+        let keep = !failed
+            && next.as_ref().is_some_and(|(new, new_token, _)| {
+                *new_token == token && ma_tui::settings::same_speaker(&config, new)
+            });
+        if !keep {
+            if let Some((audio, _)) = speaker.take() {
+                audio.shutdown().await;
+            }
         }
-        match result? {
-            ui::Action::OpenSettings => setup = true,
-            _ => return Ok(()),
-        }
+        result?;
+        let Some((new, new_token, player)) = next else {
+            return Ok(());
+        };
+        // Another server has other players.
+        selected = player.filter(|_| new.server == config.server);
+        (config, token) = (new, new_token);
     }
 }

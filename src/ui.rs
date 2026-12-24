@@ -19,6 +19,7 @@ pub enum Action {
     None,
     OpenSettings,
     SaveSettings,
+    CloseSettings,
     Command(crate::controls::Command),
     Prompt(crate::controls::Prompt),
     Quit,
@@ -271,7 +272,7 @@ impl App {
     pub fn expire_notice(&mut self, now: std::time::Instant) -> bool {
         const SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
         const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
-        const ROUTINE: [&str; 14] = [
+        const ROUTINE: [&str; 15] = [
             "Added to ",
             "Bookmark removed",
             "Bookmark saved",
@@ -281,6 +282,7 @@ impl App {
             "Queue saved as a playlist",
             "Radio started",
             "Removed from favourites",
+            "Settings saved",
             "Connected ·",
             "Browsing music ·",
             "Search complete ·",
@@ -1044,6 +1046,8 @@ impl Default for App {
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let palette = app.palette;
     app.mouse.clear();
+    app.scrolling = false;
+    app.artwork_area = None;
     if let Some(settings) = &app.settings {
         settings.draw(frame, palette, &app.mouse);
         return;
@@ -1065,8 +1069,6 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         );
         return;
     }
-    app.scrolling = false;
-    app.artwork_area = None;
     if app.layout == crate::config::Layout::Panes {
         crate::panes::draw(frame, app, area);
         return;
