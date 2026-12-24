@@ -55,7 +55,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length((area.width / 5).clamp(18, 28)),
         Constraint::Min(20),
         Constraint::Length(if side {
-            (area.width / 4).clamp(38, 60)
+            (area.width * 3 / 10).clamp(44, 70)
         } else {
             0
         }),
@@ -333,8 +333,11 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let playing = app.queue_details["current_item"]["queue_item_id"]
         .as_str()
         .unwrap_or_default();
-    // Beside the table there is no room for a column of artists.
+    // Beside the table there is no room for a column of artists, so they follow
+    // the titles there.
     let roomy = area.width >= 60;
+    // What the number, the length and the space around them leave.
+    let room = area.width.saturating_sub(3 + 7 + 2 * 2) as usize;
     let rows = app.queue.iter().enumerate().map(|(index, track)| {
         let current = !playing.is_empty() && track.id == playing;
         let number = if current {
@@ -344,7 +347,11 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
         };
         let mut cells = vec![
             Cell::new(Line::raw(number).alignment(Alignment::Right)),
-            Cell::new(track.title.as_str()),
+            if roomy {
+                Cell::new(track.title.as_str())
+            } else {
+                Cell::new(credited(track, room, palette))
+            },
         ];
         if roomy {
             cells.push(Cell::new(track.artist.as_str()));
@@ -374,6 +381,26 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
         focused,
     }
     .draw(frame, app, area);
+}
+
+/// A title with its artist after it, in `width` columns. When both do not fit,
+/// a long title still leaves the artist two fifths of them.
+fn credited(track: &TrackView, width: usize, palette: Palette) -> Line<'static> {
+    const BETWEEN: &str = " · ";
+    if track.artist.is_empty() {
+        return Line::raw(ui::fit_columns(&track.title, width));
+    }
+    let width = width.saturating_sub(ui::columns(BETWEEN));
+    let artist = ui::columns(&track.artist).min(width * 2 / 5);
+    let title = ui::fit_columns(&track.title, width - artist);
+    let artist = ui::fit_columns(&track.artist, width - ui::columns(&title));
+    Line::from(vec![
+        Span::raw(title),
+        Span::styled(
+            format!("{BETWEEN}{artist}"),
+            Style::default().fg(palette.secondary),
+        ),
+    ])
 }
 
 fn mark(selected: bool, favorite: bool) -> &'static str {

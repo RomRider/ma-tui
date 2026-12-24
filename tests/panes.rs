@@ -184,3 +184,22 @@ fn every_view_draws_at_every_size() {
         screen(&mut app, width, height);
     }
 }
+
+#[test]
+fn the_queue_beside_the_table_names_the_artists() {
+    let mut app = app();
+    app.queue[0].artist = "Short Name".into();
+    app.queue[2].title = "A title that is much too long for the narrow queue".into();
+    app.queue[2].artist = "An artist with a long name as well".into();
+    open(&mut app, vec![track(1)]);
+    for width in [150, 200] {
+        let rows = screen(&mut app, width, 40);
+        assert!(rows.concat().contains("Queued 1 · Short Name"));
+        // Without an artist there is nothing to separate.
+        assert!(!rows.concat().contains("Queued 2 ·"));
+        // Neither pushes the other out, nor the length after them.
+        let line = &rows[row(&rows, "A title that")];
+        assert!(line.contains("… · An artist"), "{line}");
+        assert!(line.contains("3:00"), "{line}");
+    }
+}
