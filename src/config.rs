@@ -54,6 +54,8 @@ pub struct Config {
     pub spectrum: Spectrum,
     /// Show album art, where the terminal and the server can both supply it.
     pub album_art: AlbumArt,
+    /// Name the keys at the bottom of the screen. Off leaves one status line.
+    pub key_hints: bool,
     /// Expose playback to desktop media keys and bars over D-Bus.
     pub mpris: bool,
     /// Show a desktop notification when the playing track changes.
@@ -72,6 +74,7 @@ impl Default for Config {
             volume: 50,
             spectrum: Spectrum::default(),
             album_art: AlbumArt::default(),
+            key_hints: true,
             mpris: true,
             notifications: false,
         }

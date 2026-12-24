@@ -1103,3 +1103,54 @@ fn the_focused_pane_heading_is_filled_and_the_others_are_not() {
         "every heading stays bold, so they read as headings"
     );
 }
+
+/// Without key hints the bottom is one line, which still has to say what went
+/// wrong, and a view with keys of its own still has to name them.
+#[test]
+fn the_bottom_is_one_status_line_without_key_hints() {
+    let screen = |app: &mut ui::App, width: u16, height: u16| -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+        let cells = &terminal.backend().buffer().content;
+        cells
+            .chunks(width as usize)
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+            .collect()
+    };
+    let mut app = ui::App {
+        key_hints: false,
+        status: "Connected".into(),
+        audio_status: "Local audio · connected".into(),
+        ..Default::default()
+    };
+    for (width, height) in [(110, 30), (50, 16)] {
+        let rows = screen(&mut app, width, height);
+        let last = rows.last().unwrap();
+        assert!(last.starts_with("Connected ") && last.ends_with("? controls"));
+        assert!(rows[rows.len() - 2].starts_with('─'), "nothing above it");
+        assert!(!rows.concat().contains("Local audio"));
+    }
+
+    // Trouble is shown, and a long status takes the reminder's place.
+    app.audio_status = "Local audio · reconnecting · connection lost".into();
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    assert!(last.contains("connection lost · Connected"), "{last}");
+    app.status = "e".repeat(60);
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    assert!(last.contains(&app.status) && !last.contains("? controls"));
+
+    app.music.filtering = true;
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    assert!(last.contains("Esc cancel filter"), "{last}");
+    app.music.filtering = false;
+    app.editing = true;
+    app.query = "abba".into();
+    let rows = screen(&mut app, 110, 30);
+    assert!(rows.last().unwrap().contains("Search: abba"));
+    assert!(rows[rows.len() - 2].starts_with('─'));
+
+    app.key_hints = true;
+    let rows = screen(&mut app, 110, 30);
+    assert!(rows.last().unwrap().contains("Esc cancel search"));
+}
