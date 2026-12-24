@@ -64,23 +64,24 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     draw_sidebar(frame, app, columns[0]);
 
     if covered {
-        let inner = pane(frame, columns[1], app.palette, "", true);
+        let inner = pane(frame, columns[1], app.palette, BACK, true);
         if app.menu.is_some() {
             crate::controls::draw(frame, app, inner);
         } else {
             crate::details::draw(frame, app, inner);
         }
+        back(app, columns[1], Spot::Back);
     } else if app.focus == Focus::Queue && !side {
-        draw_queue(frame, app, columns[1]);
+        draw_queue(frame, app, columns[1], !at_home);
     } else if searching {
         draw_search(frame, app, columns[1]);
     } else if at_home {
-        draw_queue(frame, app, columns[1]);
+        draw_queue(frame, app, columns[1], false);
     } else {
         draw_music(frame, app, columns[1]);
     }
     if side {
-        draw_queue(frame, app, columns[2]);
+        draw_queue(frame, app, columns[2], false);
     }
     draw_playbar(frame, app, rows[2]);
     frame.render_widget(
@@ -110,6 +111,20 @@ fn pane(frame: &mut Frame, area: Rect, palette: Palette, title: &str, focused: b
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner
+}
+
+/// Starts the title of a pane that there is a way back from.
+const BACK: &str = "‹ Back";
+
+/// Make that part of the title clickable, with the spaces around it.
+fn back(app: &App, area: Rect, spot: Spot) {
+    let label = Rect {
+        x: area.x + 1,
+        width: ui::columns(BACK) as u16 + 2,
+        height: 1,
+        ..area
+    };
+    app.mouse.add(label.intersection(area), spot);
 }
 
 fn draw_top(frame: &mut Frame, app: &App, area: Rect) {
@@ -301,11 +316,15 @@ fn notice(frame: &mut Frame, area: Rect, palette: Palette, text: &str) {
     );
 }
 
-fn draw_queue(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let palette = app.palette;
     let focused = app.focus == Focus::Queue;
     app.mouse.add(area, Spot::Pane(Pane::Queue));
-    let title = format!("Queue · {}", app.queue.len());
+    let mut title = format!("Queue · {}", app.queue.len());
+    if covers {
+        title = format!("{BACK} · {title}");
+        back(app, area, Spot::Browser);
+    }
     let area = pane(frame, area, palette, &title, focused);
     if app.queue.is_empty() {
         let text = "Nothing queued. Open something from the library, or press / to search.";
@@ -370,7 +389,8 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
     let palette = app.palette;
     let focused = app.focus == Focus::Search && !app.editing;
     app.mouse.add(area, Spot::Pane(Pane::Search));
-    let mut title = format!("Results · {}", app.results.len());
+    back(app, area, Spot::Browser);
+    let mut title = format!("{BACK} · Results · {}", app.results.len());
     if !app.search_selection.is_empty() {
         title.push_str(&format!(" · {} selected", app.search_selection.len()));
     }
@@ -434,7 +454,9 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
     let browser = &app.music;
     let focused = app.focus == Focus::Music;
     app.mouse.add(area, Spot::Pane(Pane::Music));
-    let mut area = pane(frame, area, palette, &listing(app), focused);
+    back(app, area, Spot::Back);
+    let title = format!("{BACK} · {}", listing(app));
+    let mut area = pane(frame, area, palette, &title, focused);
     if browser.filtering {
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
         frame.render_widget(

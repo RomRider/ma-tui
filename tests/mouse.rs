@@ -262,3 +262,37 @@ fn clicking_the_search_field_starts_a_search_and_never_clears_one() {
     send(&mut app, "Speaker one", CLICK);
     assert!(!app.editing);
 }
+
+#[test]
+fn back_leaves_one_level_at_a_time() {
+    let mut app = app(Layout::Panes);
+    send(&mut app, "Recently added", CLICK);
+    let _ = app.music.navigate(Target::InProgress, "Deeper".into());
+    app.focus = Focus::Players;
+    send(&mut app, "‹ Back", CLICK);
+    assert!(app.music.page.target == Target::RecentlyAdded);
+    assert!(app.focus == Focus::Music);
+
+    // The queue and the results only cover the page.
+    app.focus = Focus::Queue;
+    send(&mut app, "‹ Back", CLICK);
+    app.focus = Focus::Search;
+    app.content = Focus::Search;
+    send(&mut app, "‹ Back", CLICK);
+    assert!(app.focus == Focus::Music && app.content == Focus::Music);
+    assert!(app.music.page.target == Target::RecentlyAdded);
+
+    // So does a menu, and a prompt leads back to its menu.
+    app.menu = Some(ma_tui::controls::Menu::new(&app));
+    send(&mut app, "Set volume (0", CLICK);
+    assert!(app.menu.as_ref().is_some_and(|menu| menu.prompt.is_some()));
+    send(&mut app, "‹ Back", CLICK);
+    assert!(app.menu.as_ref().is_some_and(|menu| menu.prompt.is_none()));
+    send(&mut app, "‹ Back", CLICK);
+    assert!(app.menu.is_none());
+    assert!(app.music.page.target == Target::RecentlyAdded);
+
+    send(&mut app, "‹ Back", CLICK);
+    assert!(app.music.page.target == Target::Home);
+    assert!(!screen(&mut app).concat().contains("‹ Back"));
+}
