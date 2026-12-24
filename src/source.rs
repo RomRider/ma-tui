@@ -5,18 +5,35 @@ use serde_json::Value;
 
 type Known = (&'static str, &'static str, &'static str, (u8, u8, u8));
 
-/// Domain, name, code and colour. What plays from the own network comes first,
-/// as that is what Music Assistant prefers.
-const KNOWN: [Known; 32] = [
+/// Domain, name, code and colour of every music provider of Music Assistant 2.10
+/// to 2.12, and of the plugins that can be a source. What plays from the own
+/// network comes first, as that is what Music Assistant prefers.
+const KNOWN: [Known; 80] = [
     ("filesystem_local", "Local files", "FS", (150, 150, 160)),
-    ("filesystem_smb", "Network files", "FS", (150, 150, 160)),
-    ("filesystem_nfs", "Network files", "FS", (150, 150, 160)),
+    ("filesystem_smb", "Network share", "SM", (150, 150, 160)),
+    ("filesystem_nfs", "NFS share", "NF", (150, 150, 160)),
     ("webdav", "WebDAV", "WD", (150, 150, 160)),
     ("plex", "Plex", "PX", (229, 160, 13)),
     ("jellyfin", "Jellyfin", "JF", (170, 92, 195)),
     ("emby", "Emby", "EM", (82, 181, 75)),
     ("opensubsonic", "Subsonic", "SU", (70, 150, 220)),
     ("audiobookshelf", "Audiobookshelf", "AS", (205, 160, 110)),
+    ("bookorbit", "BookOrbit", "BO", (205, 160, 110)),
+    ("teddycloud", "TeddyCloud", "TC", (225, 90, 90)),
+    (
+        "filesystem_google_drive",
+        "Google Drive",
+        "GD",
+        (65, 150, 245),
+    ),
+    ("filesystem_onedrive", "OneDrive", "OD", (40, 140, 220)),
+    (
+        "filesystem_yandex_disk",
+        "Yandex Disk",
+        "YD",
+        (235, 180, 40),
+    ),
+    ("ibroadcast", "iBroadcast", "IB", (90, 170, 200)),
     ("spotify", "Spotify", "SP", (30, 185, 84)),
     ("qobuz", "Qobuz", "QO", (70, 150, 220)),
     ("tidal", "Tidal", "TI", (60, 180, 190)),
@@ -25,25 +42,77 @@ const KNOWN: [Known; 32] = [
     ("ytmusic", "YouTube Music", "YT", (240, 70, 70)),
     ("soundcloud", "SoundCloud", "SC", (255, 120, 30)),
     ("bandcamp", "Bandcamp", "BC", (60, 160, 185)),
+    ("pandora", "Pandora", "PA", (60, 130, 240)),
     ("yandex_music", "Yandex Music", "YA", (235, 180, 40)),
-    ("audible", "Audible", "AU", (245, 150, 30)),
-    ("storytel", "Storytel", "ST", (255, 100, 60)),
-    ("podcastfeed", "Podcast feed", "PF", (170, 110, 220)),
-    ("podcast_index", "Podcast Index", "PI", (225, 70, 70)),
-    ("itunes_podcasts", "iTunes podcasts", "IT", (170, 110, 220)),
-    ("pocketcasts", "Pocket Casts", "PC", (240, 70, 60)),
-    ("radiobrowser", "RadioBrowser", "RB", (70, 150, 220)),
-    ("tunein", "TuneIn", "TU", (50, 185, 170)),
-    ("somafm", "SomaFM", "SF", (210, 90, 90)),
-    ("radioparadise", "Radio Paradise", "RP", (210, 150, 60)),
-    ("siriusxm", "SiriusXM", "SX", (70, 110, 230)),
-    ("bbc_sounds", "BBC Sounds", "BB", (255, 110, 40)),
+    ("kion_music", "KION Music", "KI", (235, 80, 130)),
+    ("zvuk_music", "Zvuk Music", "ZV", (120, 200, 70)),
+    (
+        "neteasecloudmusic",
+        "NetEase Cloud Music",
+        "NE",
+        (235, 70, 65),
+    ),
+    ("qqmusic", "QQ Music", "QQ", (50, 190, 120)),
+    ("feiniu_music", "FeiNiu Music", "FN", (80, 140, 240)),
+    ("musicme", "MusicMe", "MM", (240, 120, 60)),
+    ("nicovideo", "niconico", "NI", (150, 150, 160)),
+    ("telmore", "Telmore Musik", "TE", (110, 120, 240)),
+    ("yousee", "YouSee Musik", "YS", (70, 190, 120)),
+    ("nugs", "Nugs.net", "NU", (225, 80, 70)),
+    ("phishin", "Phish.in", "PH", (80, 170, 190)),
     (
         "internet_archive",
         "Internet Archive",
         "IA",
         (150, 150, 160),
     ),
+    ("audible", "Audible", "AU", (245, 150, 30)),
+    ("storytel", "Storytel", "ST", (255, 100, 60)),
+    ("yoto", "Yoto", "YO", (245, 110, 70)),
+    ("podcastfeed", "Podcast feed", "PF", (170, 110, 220)),
+    ("podcast_index", "Podcast Index", "PI", (225, 70, 70)),
+    ("itunes_podcasts", "iTunes podcasts", "IT", (170, 110, 220)),
+    ("pocketcasts", "Pocket Casts", "PC", (240, 70, 60)),
+    ("overcast", "Overcast", "OC", (250, 125, 15)),
+    ("gpodder", "gPodder", "GP", (120, 180, 80)),
+    ("radiobrowser", "RadioBrowser", "RB", (70, 150, 220)),
+    ("tunein", "TuneIn", "TU", (50, 185, 170)),
+    ("iheartradio", "iHeartRadio", "IH", (225, 60, 80)),
+    ("siriusxm", "SiriusXM", "SX", (70, 110, 230)),
+    ("somafm", "SomaFM", "SF", (210, 90, 90)),
+    ("radioparadise", "Radio Paradise", "RP", (210, 150, 60)),
+    (
+        "digitally_incorporated",
+        "DI.FM network",
+        "DI",
+        (60, 150, 230),
+    ),
+    ("global_player", "Global Player", "GL", (110, 120, 240)),
+    ("bbc_sounds", "BBC Sounds", "BB", (255, 110, 40)),
+    ("ard_audiothek", "ARD Sounds", "AR", (70, 130, 220)),
+    ("orf_radiothek", "ORF Radiothek", "OR", (225, 70, 75)),
+    ("abc_radio_network", "ABC Radio", "AB", (80, 170, 210)),
+    ("cbc_listen", "CBC Listen", "CB", (230, 75, 70)),
+    ("dr_lyd", "DR LYD", "DR", (235, 80, 90)),
+    ("sverigesradio", "Sveriges Radio", "SR", (80, 150, 220)),
+    ("vrt_max", "VRT MAX", "VR", (90, 180, 200)),
+    ("fip", "FIP", "FI", (225, 60, 130)),
+    ("nts", "NTS Radio", "NT", (150, 150, 160)),
+    ("mammamiradio", "Mamma Mi Radio", "MR", (90, 180, 100)),
+    ("sunshine_live", "Sunshine Live", "SL", (240, 190, 50)),
+    ("ambient_sounds", "Ambient Sounds", "AT", (90, 180, 140)),
+    ("rain_mood", "Rainy Mood", "RM", (100, 150, 200)),
+    ("spotify_connect", "Spotify Connect", "SO", (30, 185, 84)),
+    ("plex_connect", "Plex Connect", "PL", (229, 160, 13)),
+    ("yandex_ynison", "Yandex Connect", "YC", (235, 180, 40)),
+    ("airplay_receiver", "AirPlay", "AP", (110, 160, 230)),
+    ("ariacast_receiver", "AriaCast", "AC", (110, 160, 230)),
+    ("vban_receiver", "VBAN", "VB", (110, 160, 230)),
+    ("sendspin_source", "Sendspin source", "SS", (110, 160, 230)),
+    ("radio_playlist", "Endless mix", "EX", (60, 170, 220)),
+    ("smart_playlist", "Smart playlist", "SY", (60, 170, 220)),
+    ("ai_radio", "AI Radio", "AI", (60, 170, 220)),
+    ("test", "Test provider", "TT", (150, 150, 160)),
     ("builtin", "Music Assistant", "MA", (60, 170, 220)),
 ];
 
@@ -190,6 +259,16 @@ mod tests {
         assert!(of(&json!({})).is_empty());
         assert_eq!(code(&["some_new_one".into()]), "SO");
         assert!(colour(&["some_new_one".into()]).is_none());
+    }
+
+    #[test]
+    fn every_provider_has_a_code_of_its_own() {
+        for (index, (domain, name, code, _)) in KNOWN.iter().enumerate() {
+            assert!(code.len() == 2 && !name.is_empty(), "{domain}");
+            for (other, _, other_code, _) in &KNOWN[index + 1..] {
+                assert!(domain != other && code != other_code, "{domain} {other}");
+            }
+        }
     }
 
     #[test]
