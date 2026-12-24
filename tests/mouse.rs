@@ -312,3 +312,43 @@ fn the_queue_box_shows_the_queue_and_returns() {
         assert!(app.music.page.target == Target::RecentlyAdded);
     }
 }
+
+#[test]
+fn the_player_has_buttons_that_leave_room_for_a_message() {
+    let mut app = app(Layout::Panes);
+    app.status = "Connected".into();
+    app.artist = "Some artist".into();
+    app.queue_details = json!({"current_item": {"media_item": {
+        "uri": "library://track/5", "item_id": "5", "provider": "library",
+        "media_type": "track", "name": "Now this", "favorite": false
+    }}});
+    let mut click = |label: &str| send(&mut app, label, CLICK).unwrap();
+    assert!(click("[Prev]") == Action::Previous);
+    assert!(click("[Play/Pause]") == Action::Toggle);
+    assert!(click("[Next]") == Action::Next);
+    for (label, command) in [("[Shuffle]", "shuffle"), ("[Repeat]", "repeat")] {
+        assert!(matches!(click(label),
+            Action::Command(Command::Queue { name, .. }) if name == command));
+    }
+    assert!(matches!(
+        click("[Like]"),
+        Action::Favorite { favorite: true, .. }
+    ));
+    for (label, command) in [("[Vol-]", "volume_down"), ("[Vol+]", "volume_up")] {
+        assert!(matches!(click(label),
+            Action::Command(Command::Player { name, .. }) if name == command));
+    }
+    let text = screen(&mut app).concat();
+    assert!(text.contains("Connected") && text.contains("Some artist"));
+
+    // A long message is shown whole, and the buttons stay where they are.
+    let place = |rows: Vec<String>| rows.iter().position(|row| row.contains("[Prev]"));
+    let before = place(screen(&mut app));
+    app.status = "Command failed (not retried): the server took too long to answer".into();
+    let rows = screen(&mut app);
+    assert!(rows.concat().contains(&app.status));
+    assert_eq!(place(rows), before);
+
+    app.mouse.enabled = false;
+    assert!(!screen(&mut app).concat().contains("[Prev]"));
+}
