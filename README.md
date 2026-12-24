@@ -134,6 +134,13 @@ player at the bottom. The table shows the queue until something is opened, and a
 wide window keeps the queue beside it. Pressing **b** in the table returns to the
 library. The default is `layout = "classic"`.
 
+The mouse works in both layouts. A click selects a row and a click on the selected
+row does what Enter does; in the `panes` sidebar one click is enough. The wheel
+moves through the list under the pointer, and changes the volume over the player.
+Click the progress bar to seek, the play state to pause or resume, and right-click
+an item for its playback menu. While MA-TUI has the mouse, hold Shift to select
+text, or set `mouse = false`.
+
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently
 played**, favorite tracks, albums, artists, playlists and radio, then the
