@@ -260,6 +260,39 @@ impl App {
         }
     }
 
+    /// Clear a routine notice once it has been shown for a while. Errors, a lost
+    /// connection and work in progress stay until something replaces them.
+    /// Returns whether what is on screen changes.
+    pub fn expire_notice(&mut self, now: std::time::Instant) -> bool {
+        const SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
+        const ROUTINE: [&str; 6] = [
+            "Command accepted;",
+            "Connected ·",
+            "Browsing music ·",
+            "Search complete ·",
+            "Removed from the playlist",
+            "Moved in the playlist",
+        ];
+        if !ROUTINE.iter().any(|start| self.status.starts_with(start)) {
+            self.notice = None;
+            return false;
+        }
+        match &self.notice {
+            Some((text, since)) if *text == self.status => {
+                if now.saturating_duration_since(*since) < SHOWN {
+                    return false;
+                }
+                self.status.clear();
+                self.notice = None;
+                true
+            }
+            _ => {
+                self.notice = Some((self.status.clone(), now));
+                false
+            }
+        }
+    }
+
     /// Bring the sleep timer shown up to date. `now` is Unix time in seconds.
     /// Returns whether what is on screen changes.
     pub fn count_down(&mut self, now: f64) -> bool {
@@ -798,6 +831,8 @@ pub struct App {
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
     pub status: String,
+    /// The routine notice on screen, and since when.
+    pub notice: Option<(String, std::time::Instant)>,
     pub audio_status: String,
     pub focus: Focus,
     pub player_cursor: usize,
@@ -871,6 +906,7 @@ impl Default for App {
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),
+            notice: None,
             audio_status: "Local audio · disabled".into(),
             focus: Focus::Players,
             player_cursor: 0,

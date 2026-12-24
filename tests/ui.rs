@@ -1103,3 +1103,33 @@ fn the_focused_pane_heading_is_filled_and_the_others_are_not() {
         "every heading stays bold, so they read as headings"
     );
 }
+
+#[test]
+fn only_routine_notices_expire() {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let after = |seconds| start + Duration::from_secs(seconds);
+    let mut app = ma_tui::ui::App {
+        status: "Command accepted; refreshing state".into(),
+        ..Default::default()
+    };
+    assert!(!app.expire_notice(start));
+    assert!(!app.expire_notice(after(4)));
+    // Another notice gets its own full time.
+    app.status = "Moved in the playlist".into();
+    assert!(!app.expire_notice(after(4)));
+    assert!(!app.expire_notice(after(8)));
+    assert!(app.expire_notice(after(9)));
+    assert!(app.status.is_empty());
+
+    for lasting in [
+        "Command failed (not retried): no route",
+        "Disconnected · data stale · retrying: timeout",
+        "Command pending…",
+    ] {
+        app.status = lasting.into();
+        assert!(!app.expire_notice(after(20)));
+        assert!(!app.expire_notice(after(60)));
+        assert_eq!(app.status, lasting);
+    }
+}
