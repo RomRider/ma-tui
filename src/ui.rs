@@ -11,6 +11,9 @@ use ratatui::{
 use crate::mouse::{Pane, Spot};
 use crate::theme::Palette;
 
+/// Shown while an answer is slow to come.
+pub(crate) const PENDING: &str = "Command pending…";
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     None,
@@ -261,19 +264,37 @@ impl App {
         }
     }
 
-    /// Clear a routine notice once it has been shown for a while. Errors, a lost
-    /// connection and work in progress stay until something replaces them.
+    /// Clear a routine notice once it has been shown for a while, and say so
+    /// when an answer is slow to come. Errors, a lost connection and work in
+    /// progress stay until something replaces them.
     /// Returns whether what is on screen changes.
     pub fn expire_notice(&mut self, now: std::time::Instant) -> bool {
         const SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
-        const ROUTINE: [&str; 6] = [
-            "Command accepted;",
+        const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
+        const ROUTINE: [&str; 14] = [
+            "Added to ",
+            "Bookmark removed",
+            "Bookmark saved",
+            "Marked as ",
+            "Playing next",
+            "Playlist created",
+            "Queue saved as a playlist",
+            "Radio started",
+            "Removed from favourites",
             "Connected ·",
             "Browsing music ·",
             "Search complete ·",
             "Removed from the playlist",
             "Moved in the playlist",
         ];
+        if self.status.is_empty()
+            && self
+                .pending
+                .is_some_and(|since| now.saturating_duration_since(since) >= SLOW)
+        {
+            self.status = PENDING.into();
+            return true;
+        }
         if !ROUTINE.iter().any(|start| self.status.starts_with(start)) {
             self.notice = None;
             return false;
@@ -853,6 +874,8 @@ pub struct App {
     pub status: String,
     /// The routine notice on screen, and since when.
     pub notice: Option<(String, std::time::Instant)>,
+    /// Since when a request has been waiting for its answer.
+    pub pending: Option<std::time::Instant>,
     pub audio_status: String,
     pub focus: Focus,
     pub player_cursor: usize,
@@ -934,6 +957,7 @@ impl Default for App {
             sleep: None,
             status: "Disconnected".into(),
             notice: None,
+            pending: None,
             audio_status: "Local audio · disabled".into(),
             focus: Focus::Players,
             player_cursor: 0,

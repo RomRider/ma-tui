@@ -17,20 +17,14 @@ fn dispatch(
             app.status = "API worker stopped".into();
         }
     } else {
-        let searching = matches!(action, ui::Action::Search(_));
-        let browsing = matches!(action, ui::Action::Browse { .. });
+        let request = action.clone();
         if let Err(error) = requests.try_send(ma_tui::controller::Request::new(
             app.selected_id.clone(),
             action,
         )) {
             ma_tui::presentation::not_sent(app, &error.into_inner().action);
-        } else if searching {
-            app.results.clear();
-            app.status = "Searching…".into();
-        } else if browsing {
-            app.status = "Browsing music · Enter opens collections; P chooses playback".into();
         } else {
-            app.status = "Command pending…".into();
+            ma_tui::presentation::sent(app, &request, std::time::Instant::now());
         }
     }
 }
