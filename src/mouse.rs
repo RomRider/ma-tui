@@ -47,6 +47,8 @@ pub struct Mouse {
     /// The first row shown of each pane. A list that forgot it would jump
     /// under the pointer when a click moves its cursor.
     offsets: [Cell<usize>; 7],
+    /// The same for each panel of the search results.
+    pub(crate) panels: [Cell<usize>; 7],
 }
 
 impl Default for Mouse {
@@ -61,6 +63,7 @@ impl Mouse {
             enabled,
             spots: RefCell::default(),
             offsets: Default::default(),
+            panels: Default::default(),
         }
     }
 
@@ -83,6 +86,11 @@ impl Mouse {
     /// Record a list of `len` entries, each `height` rows tall, as drawn.
     pub fn list(&self, pane: Pane, area: Rect, offset: usize, height: u16, len: usize) {
         self.offsets[pane as usize].set(offset);
+        self.rows(pane, area, offset, height, len);
+    }
+
+    /// Record the rows from `offset` on, up to the entry before `len`.
+    pub fn rows(&self, pane: Pane, area: Rect, offset: usize, height: u16, len: usize) {
         let shown = area.height.div_ceil(height.max(1));
         for (row, index) in (0..shown).zip(offset..len) {
             let line = Rect {
@@ -167,12 +175,22 @@ fn wheel(app: &mut App, spot: Spot, down: bool) -> Option<Action> {
             Some(Action::None)
         }
         Spot::Pane(pane) | Spot::Row(pane, _) => {
+            if let Spot::Row(Pane::Search, index) = spot {
+                // Another panel of the results starts from the row pointed at.
+                if !app.search_panel().contains(&index) {
+                    app.search_cursor = index;
+                }
+            }
+            let panel = app.search_panel();
             let (cursor, len) = list(app, pane)?;
             *cursor = if down {
                 cursor.saturating_add(WHEEL).min(len.saturating_sub(1))
             } else {
                 cursor.saturating_sub(WHEEL)
             };
+            if pane == Pane::Search && !panel.is_empty() {
+                *cursor = (*cursor).clamp(panel.start, panel.end - 1);
+            }
             Some(Action::None)
         }
         Spot::Key(_) | Spot::Back | Spot::Browser | Spot::Queue => None,
