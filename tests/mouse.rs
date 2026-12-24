@@ -296,3 +296,19 @@ fn back_leaves_one_level_at_a_time() {
     assert!(app.music.page.target == Target::Home);
     assert!(!screen(&mut app).concat().contains("‹ Back"));
 }
+
+#[test]
+fn the_queue_box_shows_the_queue_and_returns() {
+    let mut app = app(Layout::Panes);
+    send(&mut app, "Recently added", CLICK);
+    for content in [Focus::Music, Focus::Search] {
+        app.focus = content;
+        app.content = content;
+        assert!(!screen(&mut app).concat().contains("Queued 03"));
+        send(&mut app, " Queue ", CLICK);
+        assert!(screen(&mut app).concat().contains("Queued 03"));
+        send(&mut app, " Queue ", CLICK);
+        assert!(app.focus == content && app.content == content);
+        assert!(app.music.page.target == Target::RecentlyAdded);
+    }
+}

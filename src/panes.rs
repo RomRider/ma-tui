@@ -41,16 +41,16 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(hints.len() as u16),
     ])
     .split(area);
-    if top > 0 {
-        draw_top(frame, app, rows[0]);
-    }
-
     let at_home = app.music.page.target == Target::Home;
     let searching = app.content == Focus::Search || app.focus == Focus::Search || app.editing;
     let covered = app.menu.is_some() || app.details.is_some();
     // The queue fills the table until something else does, and only then needs
     // a column beside it.
     let side = area.width >= WIDE && (!at_home || searching || covered);
+    if top > 0 {
+        let queue = !covered && (app.focus == Focus::Queue || (at_home && !searching));
+        draw_top(frame, app, rows[0], queue);
+    }
     let columns = Layout::horizontal([
         Constraint::Length((area.width / 5).clamp(18, 28)),
         Constraint::Min(20),
@@ -127,20 +127,27 @@ fn back(app: &App, area: Rect, spot: Spot) {
     app.mouse.add(label.intersection(area), spot);
 }
 
-fn draw_top(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool) {
     let palette = app.palette;
+    // A wide window has the queue on screen anyway, and a very narrow one needs
+    // the room for the search.
+    let button = (60..WIDE).contains(&area.width);
     let parts = Layout::horizontal([
         Constraint::Min(20),
+        Constraint::Length(if button { 9 } else { 0 }),
         Constraint::Length(10),
         Constraint::Length(12),
     ])
     .split(area);
     for (area, code) in [
         (parts[0], KeyCode::Char('/')),
-        (parts[1], KeyCode::Char('?')),
-        (parts[2], KeyCode::F(2)),
+        (parts[2], KeyCode::Char('?')),
+        (parts[3], KeyCode::F(2)),
     ] {
         app.mouse.add(area, Spot::Key(code));
+    }
+    if button {
+        app.mouse.add(parts[1], Spot::Queue);
     }
     let search = pane(frame, parts[0], palette, "Search", app.editing);
     let dim = Style::default().fg(palette.secondary);
@@ -152,8 +159,13 @@ fn draw_top(frame: &mut Frame, app: &App, area: Rect) {
         Line::styled(app.query.as_str(), dim)
     };
     frame.render_widget(Paragraph::new(line), search);
-    for (area, title, key) in [(parts[1], "Help", "Type ?"), (parts[2], "Settings", "F2")] {
-        let inner = pane(frame, area, palette, title, false);
+    let boxes = [
+        (parts[1], "Queue", "F4", queue),
+        (parts[2], "Help", "Type ?", false),
+        (parts[3], "Settings", "F2", false),
+    ];
+    for (area, title, key, on) in boxes.into_iter().skip(usize::from(!button)) {
+        let inner = pane(frame, area, palette, title, on);
         frame.render_widget(Paragraph::new(key).style(dim), inner);
     }
 }
