@@ -249,6 +249,22 @@ pub fn matches_endpoint(player: &PlayerView, endpoint: &str) -> bool {
 /// Apply network snapshots only to the player/query they were requested for.
 /// Returns work the update implies, for the caller to submit.
 pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
+    if matches!(
+        event,
+        Update::Notice(_)
+            | Update::PlaylistEdited { .. }
+            | Update::Playlists { .. }
+            | Update::ChapterList { .. }
+            | Update::Bookmarks { .. }
+            | Update::Details { .. }
+            | Update::Transcript { .. }
+            | Update::Offline(_)
+    ) {
+        app.pending = None;
+        if app.status == crate::ui::PENDING {
+            app.status.clear();
+        }
+    }
     match event {
         Update::Browse(generation, result) => app.music.apply(generation, result),
         Update::Players(players) => {
@@ -597,6 +613,30 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
         _ => {}
     }
     None
+}
+
+/// A request is on its way. Its answer is usually immediate, so nothing is said
+/// about it until it turns out to be slow; see `App::expire_notice`.
+pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
+    app.notice = None;
+    app.pending = None;
+    match action {
+        Action::Search(_) => {
+            app.results.clear();
+            app.status = "Searching…".into();
+        }
+        Action::Browse { .. } => {
+            app.status = "Browsing music · Enter opens collections; P chooses playback".into();
+        }
+        _ => {
+            // A lost connection is worth more than what was said before it.
+            if app.connected {
+                app.status.clear();
+            }
+            // Nothing answers a refresh but the state itself.
+            app.pending = (!matches!(action, Action::Refresh)).then_some(now);
+        }
+    }
 }
 
 /// A request the controller could not take: say so, and settle anything

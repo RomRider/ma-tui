@@ -1110,7 +1110,7 @@ fn only_routine_notices_expire() {
     let start = Instant::now();
     let after = |seconds| start + Duration::from_secs(seconds);
     let mut app = ma_tui::ui::App {
-        status: "Command accepted; refreshing state".into(),
+        status: "Added to queue".into(),
         ..Default::default()
     };
     assert!(!app.expire_notice(start));
