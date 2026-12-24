@@ -1,0 +1,617 @@
+//! The `panes` layout: a library sidebar, one table, and a play bar.
+//!
+//! It draws the same state as the classic layout and takes the same keys. The
+//! library is the browser's home page, so it stays in the sidebar while what
+//! was opened from it fills the table, and going back leads to it.
+use crate::{
+    music::{Media, Target, PAGE_SIZE},
+    theme::Palette,
+    ui::{self, App, Focus, TrackView},
+};
+use ratatui::{
+    layout::{Alignment, Constraint, Layout, Rect},
+    style::{Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Cell, Paragraph, Row, Table, TableState, Wrap},
+    Frame,
+};
+
+/// From this width the queue has a column of its own beside the table.
+const WIDE: u16 = 150;
+/// Below this height the search row gives its lines to the table.
+const TALL: u16 = 20;
+
+pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
+    let hints = if app.key_hints {
+        ui::hint_rows(app, area.width as usize, 2)
+    } else {
+        Vec::new()
+    };
+    let top = if area.height >= TALL || app.editing {
+        3
+    } else {
+        0
+    };
+    let rows = Layout::vertical([
+        Constraint::Length(top),
+        Constraint::Min(3),
+        Constraint::Length(6),
+        Constraint::Length(hints.len() as u16),
+    ])
+    .split(area);
+    if top > 0 {
+        draw_top(frame, app, rows[0]);
+    }
+
+    let at_home = app.music.page.target == Target::Home;
+    let searching = app.content == Focus::Search || app.focus == Focus::Search || app.editing;
+    let covered = app.menu.is_some() || app.details.is_some();
+    // The queue fills the table until something else does, and only then needs
+    // a column beside it.
+    let side = area.width >= WIDE && (!at_home || searching || covered);
+    let columns = Layout::horizontal([
+        Constraint::Length((area.width / 5).clamp(18, 28)),
+        Constraint::Min(20),
+        Constraint::Length(if side {
+            (area.width / 4).clamp(38, 60)
+        } else {
+            0
+        }),
+    ])
+    .split(rows[1]);
+    draw_sidebar(frame, app, columns[0]);
+
+    if covered {
+        let inner = pane(frame, columns[1], app.palette, "", true);
+        if app.menu.is_some() {
+            crate::controls::draw(frame, app, inner);
+        } else {
+            crate::details::draw(frame, app, inner);
+        }
+    } else if app.focus == Focus::Queue && !side {
+        draw_queue(frame, app, columns[1]);
+    } else if searching {
+        draw_search(frame, app, columns[1]);
+    } else if at_home {
+        draw_queue(frame, app, columns[1]);
+    } else {
+        draw_music(frame, app, columns[1]);
+    }
+    if side {
+        draw_queue(frame, app, columns[2]);
+    }
+    draw_playbar(frame, app, rows[2]);
+    frame.render_widget(
+        Paragraph::new(hints.join("\n")).style(Style::default().fg(app.palette.secondary)),
+        rows[3],
+    );
+}
+
+/// A bordered pane, returning the area inside it. The focused one has the
+/// accent colour on its border and title.
+fn pane(frame: &mut Frame, area: Rect, palette: Palette, title: &str, focused: bool) -> Rect {
+    let colour = if focused {
+        palette.accent
+    } else {
+        palette.secondary
+    };
+    let mut block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(colour));
+    if !title.is_empty() {
+        let title = ui::fit_columns(title, area.width.saturating_sub(4) as usize);
+        block = block.title(Span::styled(
+            format!(" {title} "),
+            Style::default().fg(colour).add_modifier(Modifier::BOLD),
+        ));
+    }
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
+}
+
+fn draw_top(frame: &mut Frame, app: &App, area: Rect) {
+    let palette = app.palette;
+    let parts = Layout::horizontal([
+        Constraint::Min(20),
+        Constraint::Length(10),
+        Constraint::Length(12),
+    ])
+    .split(area);
+    let search = pane(frame, parts[0], palette, "Search", app.editing);
+    let dim = Style::default().fg(palette.secondary);
+    let line = if app.editing {
+        Line::raw(format!("{}▏", app.query))
+    } else if app.query.is_empty() {
+        Line::styled("Type /", dim)
+    } else {
+        Line::styled(app.query.as_str(), dim)
+    };
+    frame.render_widget(Paragraph::new(line), search);
+    for (area, title, key) in [(parts[1], "Help", "Type ?"), (parts[2], "Settings", "F2")] {
+        let inner = pane(frame, area, palette, title, false);
+        frame.render_widget(Paragraph::new(key).style(dim), inner);
+    }
+}
+
+/// How the cursor row looks: filled in the focused pane, quiet elsewhere.
+fn cursor_style(palette: Palette, focused: bool) -> Style {
+    if focused {
+        Style::default()
+            .fg(palette.background)
+            .bg(palette.accent)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().bg(palette.selection)
+    }
+}
+
+/// Rows of a table with an optional header, keeping the cursor in view.
+struct Rows<'a> {
+    header: Vec<&'static str>,
+    widths: Vec<Constraint>,
+    rows: Vec<Row<'a>>,
+    cursor: usize,
+    focused: bool,
+}
+
+impl Rows<'_> {
+    fn draw(self, frame: &mut Frame, area: Rect, palette: Palette) {
+        let mut state = TableState::default()
+            .with_selected((!self.rows.is_empty()).then(|| self.cursor.min(self.rows.len() - 1)));
+        let mut table = Table::new(self.rows, self.widths)
+            .column_spacing(2)
+            .row_highlight_style(cursor_style(palette, self.focused));
+        if !self.header.is_empty() {
+            table = table.header(
+                Row::new(self.header).style(
+                    Style::default()
+                        .fg(palette.accent)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            );
+        }
+        frame.render_stateful_widget(table, area, &mut state);
+    }
+}
+
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+    let palette = app.palette;
+    let wanted = (app.players.len() as u16).max(1) + 2;
+    let parts = Layout::vertical([
+        Constraint::Min(3),
+        Constraint::Length(wanted.min(area.height / 2).max(3)),
+    ])
+    .split(area);
+
+    let at_home = app.music.page.target == Target::Home;
+    let focused = app.focus == Focus::Music && at_home;
+    let library = pane(frame, parts[0], palette, "Library", focused);
+    // The home page holds the cursor while it is current, and is first in the
+    // history once something was opened from it.
+    let home = if at_home {
+        &app.music.page
+    } else {
+        app.music.history.first().unwrap_or(&app.music.page)
+    };
+    if home.target == Target::Home {
+        Rows {
+            header: vec![],
+            widths: vec![Constraint::Min(1)],
+            rows: home
+                .items
+                .iter()
+                .map(|item| Row::new([item.title.as_str()]))
+                .collect(),
+            cursor: home.cursor,
+            focused,
+        }
+        .draw(frame, library, palette);
+    }
+
+    let focused = app.focus == Focus::Players;
+    let area = pane(frame, parts[1], palette, "Players", focused);
+    let rows = app.players.iter().enumerate().map(|(index, player)| {
+        let state = if player.available {
+            ui::transport(&player.state)
+        } else {
+            "✕"
+        };
+        let volume = player.volume.map_or(String::new(), |v| format!("{v}%"));
+        let row = Row::new([
+            Cell::new(state),
+            Cell::new(player.name.as_str()),
+            Cell::new(Line::raw(volume).alignment(Alignment::Right)),
+        ]);
+        // The speaker in use stands out, except under a filled cursor.
+        if focused && index == app.player_cursor {
+            row
+        } else if app.selected_id.as_deref() == Some(player.id.as_str()) {
+            row.style(
+                Style::default()
+                    .fg(palette.accent)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else if !player.available {
+            row.style(Style::default().fg(palette.secondary))
+        } else {
+            row
+        }
+    });
+    let players = Rows {
+        header: vec![],
+        widths: vec![
+            Constraint::Length(1),
+            Constraint::Min(4),
+            Constraint::Length(4),
+        ],
+        rows: rows.collect(),
+        cursor: app.player_cursor,
+        focused,
+    };
+    if players.rows.is_empty() {
+        frame.render_widget(
+            Paragraph::new("No players").style(Style::default().fg(palette.secondary)),
+            area,
+        );
+    } else {
+        players.draw(frame, area, palette);
+    }
+}
+
+fn length(seconds: f64) -> String {
+    if seconds > 0.0 {
+        ui::duration(seconds)
+    } else {
+        String::new()
+    }
+}
+
+/// Text in place of rows, for a pane that has none.
+fn notice(frame: &mut Frame, area: Rect, palette: Palette, text: &str) {
+    frame.render_widget(
+        Paragraph::new(text)
+            .style(Style::default().fg(palette.secondary))
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+fn draw_queue(frame: &mut Frame, app: &App, area: Rect) {
+    let palette = app.palette;
+    let focused = app.focus == Focus::Queue;
+    let title = format!("Queue · {}", app.queue.len());
+    let area = pane(frame, area, palette, &title, focused);
+    if app.queue.is_empty() {
+        let text = "Nothing queued. Open something from the library, or press / to search.";
+        return notice(frame, area, palette, text);
+    }
+    let playing = app.queue_details["current_item"]["queue_item_id"]
+        .as_str()
+        .unwrap_or_default();
+    // Beside the table there is no room for a column of artists.
+    let roomy = area.width >= 60;
+    let rows = app.queue.iter().enumerate().map(|(index, track)| {
+        let current = !playing.is_empty() && track.id == playing;
+        let number = if current {
+            "▶".into()
+        } else {
+            (index + 1).to_string()
+        };
+        let mut cells = vec![
+            Cell::new(Line::raw(number).alignment(Alignment::Right)),
+            Cell::new(track.title.as_str()),
+        ];
+        if roomy {
+            cells.push(Cell::new(track.artist.as_str()));
+        }
+        cells.push(Cell::new(length(track.duration)));
+        let row = Row::new(cells);
+        if current && !(focused && index == app.queue_cursor) {
+            row.style(Style::default().fg(palette.accent))
+        } else {
+            row
+        }
+    });
+    let mut header = vec!["  #", "Title"];
+    let mut widths = vec![Constraint::Length(3), Constraint::Fill(3)];
+    if roomy {
+        header.push("Artist");
+        widths.push(Constraint::Fill(2));
+    }
+    header.push("Length");
+    widths.push(Constraint::Length(7));
+    Rows {
+        header,
+        widths,
+        rows: rows.collect(),
+        cursor: app.queue_cursor,
+        focused,
+    }
+    .draw(frame, area, palette);
+}
+
+fn mark(selected: bool, favorite: bool) -> &'static str {
+    match (selected, favorite) {
+        (true, true) => "✓♥",
+        (true, false) => "✓",
+        (false, true) => " ♥",
+        _ => "",
+    }
+}
+
+fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
+    let palette = app.palette;
+    let focused = app.focus == Focus::Search && !app.editing;
+    let mut title = format!("Results · {}", app.results.len());
+    if !app.search_selection.is_empty() {
+        title.push_str(&format!(" · {} selected", app.search_selection.len()));
+    }
+    let area = pane(frame, area, palette, &title, focused);
+    if app.results.is_empty() {
+        return notice(frame, area, palette, "Press / to search every provider.");
+    }
+    let rows = app.results.iter().map(|track: &TrackView| {
+        let media = track.media.as_ref();
+        let selected = media.is_some_and(|media| app.search_selection.contains(&media.uri));
+        Row::new([
+            Cell::new(mark(selected, media.is_some_and(|media| media.favorite))),
+            Cell::new(track.title.as_str()),
+            Cell::new(track.artist.as_str()),
+            Cell::new(media.map_or(String::new(), |media| media.kind.replace('_', " "))),
+        ])
+    });
+    Rows {
+        header: vec!["", "Title", "Artist", "Type"],
+        widths: vec![
+            Constraint::Length(2),
+            Constraint::Fill(3),
+            Constraint::Fill(2),
+            Constraint::Length(15),
+        ],
+        rows: rows.collect(),
+        cursor: app.search_cursor,
+        focused,
+    }
+    .draw(frame, area, palette);
+}
+
+/// What the browser's title says about the page beside its name.
+fn listing(app: &App) -> String {
+    let page = &app.music.page;
+    let mut title = page.title.clone();
+    if !page.selected.is_empty() {
+        title.push_str(&format!(" · {} selected", page.selected.len()));
+    }
+    if let Target::Library {
+        offset,
+        search,
+        order,
+        ..
+    } = &page.target
+    {
+        if let Some(search) = search {
+            title.push_str(&format!(" · filter \"{search}\""));
+        }
+        title.push_str(&format!(" · {}", order.label()));
+        if *offset >= PAGE_SIZE || page.next.is_some() {
+            title.push_str(&format!(" · page {}", *offset / PAGE_SIZE + 1));
+        }
+    }
+    title
+}
+
+fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
+    let palette = app.palette;
+    let browser = &app.music;
+    let focused = app.focus == Focus::Music;
+    let mut area = pane(frame, area, palette, &listing(app), focused);
+    if browser.filtering {
+        let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
+        frame.render_widget(
+            Paragraph::new(format!(
+                "Filter: {}▏  [Enter apply · Esc cancel]",
+                browser.filter_input
+            )),
+            rows[0],
+        );
+        area = rows[1];
+    }
+    if browser.loading {
+        return notice(frame, area, palette, "Loading…");
+    } else if !browser.error.is_empty() {
+        let text = format!("{}\n\nr retries · Backspace goes back", browser.error);
+        return notice(frame, area, palette, &text);
+    } else if browser.page.items.is_empty() {
+        return notice(frame, area, palette, "Nothing here. Backspace goes back.");
+    }
+
+    let items = &browser.page.items;
+    let tracks = items.iter().all(|item| item.kind == "track");
+    let timed = items.iter().any(|item| item.duration > 0.0);
+    // Every track of an album page names the same album.
+    let albums = tracks
+        && area.width >= 90
+        && !matches!(browser.page.target, Target::Album { .. })
+        && items.iter().any(|item| !item.album.is_empty());
+    let first = match &browser.page.target {
+        Target::Library { offset, .. } => *offset,
+        _ => 0,
+    };
+    let rows = items.iter().enumerate().map(|(index, item): (_, &Media)| {
+        let number = (first + index + 1).to_string();
+        let selected = browser.page.selected.contains(&item.uri);
+        let mut cells = vec![
+            Cell::new(Line::raw(number).alignment(Alignment::Right)),
+            Cell::new(mark(selected, item.favorite)),
+            Cell::new(item.title.as_str()),
+            Cell::new(if tracks && !item.artist.is_empty() {
+                item.artist.as_str()
+            } else if item.kind == "folder" {
+                ""
+            } else {
+                item.detail.as_str()
+            }),
+        ];
+        if albums {
+            cells.push(Cell::new(item.album.as_str()));
+        }
+        if timed {
+            cells.push(Cell::new(length(item.duration)));
+        }
+        let row = Row::new(cells);
+        if item.available {
+            row
+        } else {
+            row.style(
+                Style::default()
+                    .fg(palette.secondary)
+                    .add_modifier(Modifier::CROSSED_OUT),
+            )
+        }
+    });
+    let mut header = vec![
+        "   #",
+        "",
+        "Title",
+        if tracks { "Artist" } else { "Details" },
+    ];
+    let mut widths = vec![
+        Constraint::Length(4),
+        Constraint::Length(2),
+        Constraint::Fill(3),
+        Constraint::Fill(2),
+    ];
+    if albums {
+        header.push("Album");
+        widths.push(Constraint::Fill(2));
+    }
+    if timed {
+        header.push("Length");
+        widths.push(Constraint::Length(7));
+    }
+    Rows {
+        header,
+        widths,
+        rows: rows.collect(),
+        cursor: browser.page.cursor,
+        focused,
+    }
+    .draw(frame, area, palette);
+}
+
+fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
+    let palette = app.palette;
+    let dim = Style::default().fg(palette.secondary);
+    let player = app
+        .players
+        .iter()
+        .find(|p| Some(&p.id) == app.selected_id.as_ref());
+    let state = player.map_or("", |p| p.state.as_str()).to_owned();
+    let mut title = match player {
+        Some(p) if !p.available => format!("{} (unavailable)", p.name),
+        Some(p) => p.name.clone(),
+        None => "No player selected".into(),
+    };
+    if !app.queue_id.is_empty() && app.queue_details["is_dynamic"] != true {
+        let shuffle = app.queue_details["shuffle_enabled"] == true;
+        let repeat = match app.queue_details["repeat_mode"].as_str() {
+            Some("all") => "All",
+            Some("one") => "One",
+            _ => "Off",
+        };
+        let shuffle = if shuffle { "On" } else { "Off" };
+        title.push_str(&format!(" | Shuffle: {shuffle} | Repeat: {repeat}"));
+    }
+    match player {
+        Some(p) if p.details["volume_muted"] == true => title.push_str(" | Muted"),
+        Some(p) => {
+            if let Some(volume) = p.volume {
+                title.push_str(&format!(" | Volume: {volume}%"));
+            }
+        }
+        None => {}
+    }
+    if let Some(sleep) = &app.sleep {
+        title.push_str(&format!(" | {sleep}"));
+    }
+    let mut inner = pane(frame, area, palette, &title, false);
+
+    if let Some(art) = &app.artwork {
+        let pixels = app.renderer.draws_pixels();
+        let cell = app.cell.filter(|_| pixels);
+        let (width, height) = crate::artwork::square(inner.width / 4, inner.height, cell);
+        let parts = Layout::horizontal([Constraint::Length(width), Constraint::Min(10)])
+            .spacing(1)
+            .split(inner);
+        if pixels {
+            // Written after the frame; the cells are only claimed here.
+            app.artwork_area = Some(Rect { height, ..parts[0] });
+        } else {
+            frame.render_widget(Paragraph::new(art.half_blocks(width, height)), parts[0]);
+        }
+        inner = parts[1];
+    }
+    let rows = Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).split(inner);
+
+    // The spectrum shares the rows of the text, and only when there is
+    // something to hear on this computer.
+    let mut text = rows[0];
+    if app.spectrum.is_some() && text.width >= 80 {
+        let parts = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)])
+            .spacing(2)
+            .split(text);
+        if ui::spectrum(app, parts[1].width).is_none() {
+            app.animating = true;
+            crate::visualizer::render(
+                frame,
+                parts[1],
+                palette,
+                &app.visualizer,
+                None,
+                app.spectrum_style,
+            );
+            text = parts[0];
+        }
+    }
+    let (track, scrolling) =
+        ui::marquee(&app.title, text.width.saturating_sub(2) as usize, app.tick);
+    app.scrolling |= scrolling;
+    let mut byline = vec![Span::raw(app.artist.as_str())];
+    if let Some(chapter) =
+        crate::chapters::label(app.chapters.current(&app.queue_details), app.elapsed)
+    {
+        byline.push(Span::styled(format!(" · {chapter}"), dim));
+    }
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::styled(
+                format!("{} {track}", ui::transport(&state)),
+                Style::default()
+                    .fg(palette.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Line::from(byline),
+            Line::styled(ui::status_line(app), dim),
+        ]),
+        text,
+    );
+
+    let left = (app.duration - app.elapsed).max(0.0);
+    let time = format!(
+        "{}/{} (-{}) ",
+        ui::duration(app.elapsed),
+        ui::duration(app.duration),
+        ui::duration(left)
+    );
+    let bar = (rows[1].width as usize).saturating_sub(ui::columns(&time));
+    let filled = (ui::progress(app) * bar as f64).round() as usize;
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::raw(time),
+            Span::styled("━".repeat(filled), Style::default().fg(palette.accent)),
+            Span::styled("─".repeat(bar - filled), dim),
+        ])),
+        rows[1],
+    );
+}
