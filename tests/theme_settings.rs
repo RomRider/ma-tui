@@ -64,7 +64,7 @@ fn settings_masks_credentials_and_never_dispatches_playback_shortcuts() {
         assert!(!text.contains("quiet secret"));
     }
     assert_eq!(app.settings.as_ref().unwrap().password, "quiet secret +np");
-    app.settings.as_mut().unwrap().field = 7;
+    app.settings.as_mut().unwrap().field = ma_tui::settings::SAVE;
     assert_eq!(
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         Action::SaveSettings
@@ -119,4 +119,135 @@ fn saving_settings_preserves_identity_and_private_mode() {
     );
     assert_eq!(saved.player_name, "Laptop");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn screen(app: &mut App, width: u16, height: u16) -> Vec<String> {
+    let mut terminal =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal.draw(|f| ma_tui::ui::draw(f, app)).unwrap();
+    let cells = &terminal.backend().buffer().content;
+    cells
+        .chunks(width as usize)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect()
+}
+
+fn with_login() -> App {
+    let config = Config::default();
+    let mut settings = Settings::new(config.clone());
+    settings.saved = Some(config.server);
+    App {
+        settings: Some(settings),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_saved_login_is_kept_until_something_about_it_changes() {
+    use ma_tui::settings::{NAME, PASSWORD, SERVER, TOKEN, USERNAME};
+    let mut app = with_login();
+    let shown = screen(&mut app, 110, 24).join("\n");
+    assert!(shown.contains("keep current token") && shown.contains("[ Save ]"));
+    for field in [SERVER, USERNAME, PASSWORD, TOKEN] {
+        app.settings.as_mut().unwrap().field = field;
+        app.paste("x");
+        let shown = screen(&mut app, 110, 24).join("\n");
+        assert!(!shown.contains("keep current token"), "{field}");
+        assert!(shown.contains("[ Test connection and save ]"), "{field}");
+        app.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        assert!(app.settings.as_ref().unwrap().keeps_login(), "{field}");
+    }
+    app.settings.as_mut().unwrap().field = NAME;
+    app.paste("x");
+    assert!(app.settings.as_ref().unwrap().keeps_login());
+    // Nothing to keep the first time.
+    app.settings.as_mut().unwrap().saved = None;
+    assert!(!screen(&mut app, 110, 24)
+        .join("\n")
+        .contains("keep current"));
+}
+
+#[test]
+fn every_field_can_be_reached_and_seen_at_any_size() {
+    for (width, height) in [(110, 30), (100, 18), (99, 40), (60, 20), (50, 16)] {
+        let mut app = with_login();
+        for label in [
+            "Server URL",
+            "Username",
+            "Password",
+            "Profile token",
+            "Speaker name",
+            "Use as a speaker",
+            "Audio output",
+            "Startup volume",
+            "Enter/double-click",
+            "Media keys",
+            "Notifications",
+            "Layout",
+            "Album art",
+            "Spectrum",
+            "Key hints",
+            "Mouse",
+            "[ Save ]",
+        ] {
+            let shown = screen(&mut app, width, height).join("\n");
+            assert!(shown.contains(label), "{label} {width}x{height}\n{shown}");
+            app.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        }
+        assert_eq!(app.settings.as_ref().unwrap().field, 0);
+    }
+}
+
+#[test]
+fn choices_change_with_the_arrows_and_the_mouse() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ma_tui::{config::TrackAction, settings};
+    let mut app = with_login();
+    let send = |app: &mut App, row: &str, text: &str, kind| {
+        let rows = screen(app, 110, 24);
+        let (y, line) = rows
+            .iter()
+            .enumerate()
+            .find(|(_, line)| line.contains(row))
+            .unwrap();
+        let from = line.find(row).unwrap();
+        let byte = from + line[from..].find(text).unwrap();
+        ma_tui::mouse::event(
+            app,
+            MouseEvent {
+                kind,
+                column: line[..byte].chars().count() as u16,
+                row: y as u16,
+                modifiers: KeyModifiers::NONE,
+            },
+        )
+    };
+    let click = MouseEventKind::Down(MouseButton::Left);
+    let action = |app: &App| app.settings.as_ref().unwrap().config.track_action;
+    let volume = |app: &App| app.settings.as_ref().unwrap().config.volume;
+    // The label only selects; the value and its arrows change it.
+    send(&mut app, "Enter/double-click", "Enter/", click);
+    assert_eq!(app.settings.as_ref().unwrap().field, settings::TRACK);
+    assert_eq!(action(&app), TrackAction::Menu);
+    send(&mut app, "Enter/double-click", "open the menu", click);
+    assert_eq!(action(&app), TrackAction::Play);
+    send(&mut app, "Enter/double-click", "‹", click);
+    send(&mut app, "Enter/double-click", "‹", click);
+    assert_eq!(action(&app), TrackAction::AddToQueue);
+    app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(action(&app), TrackAction::Menu);
+    // The wheel only changes what is selected.
+    let up = MouseEventKind::ScrollUp;
+    assert!(send(&mut app, "Startup volume", "50%", up).is_none());
+    app.settings.as_mut().unwrap().field = settings::VOLUME;
+    send(&mut app, "Startup volume", "50%", up);
+    assert_eq!(volume(&app), 55);
+    for _ in 0..20 {
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    }
+    assert_eq!(volume(&app), 100);
+    assert!(send(&mut app, "[ Save ]", "Save", click) == Some(Action::SaveSettings));
+    app.settings.as_mut().unwrap().busy = true;
+    assert!(send(&mut app, "[ Save ]", "Save", click).is_none());
+    assert!(send(&mut app, "[ Cancel ]", "Cancel", click) == Some(Action::Quit));
 }
