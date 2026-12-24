@@ -132,7 +132,9 @@ text fields still name their keys, and **?** lists the playback controls.
 the library and players in a sidebar, one table for whatever is open, and a small
 player at the bottom. The table shows the queue until something is opened, and a
 wide window keeps the queue beside it. Pressing **b** in the table returns to the
-library. The default is `layout = "classic"`.
+library. Search results have a panel for each kind; where they do not all fit,
+one is shown at a time and **Tab** leads to the next. The default is
+`layout = "classic"`.
 
 The mouse works in both layouts. A click selects a row and a click on the selected
 row does what Enter does; in the `panes` sidebar one click is enough. The wheel
@@ -158,7 +160,7 @@ playback.
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift-Tab | Cycle players, queue, music and search panes |
+| Tab / Shift-Tab | Cycle players, queue, music and search panes, and in the `panes` layout the panels of the search results |
 | Up/Down or j/k | Move highlighted row |
 | Enter in players | Select a player without starting playback |
 | Space or p | Play/pause selected player's MA queue |

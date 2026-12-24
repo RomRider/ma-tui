@@ -7,7 +7,7 @@ use crate::{
     mouse::{Pane, Spot},
     music::{Media, Target, PAGE_SIZE},
     theme::Palette,
-    ui::{self, App, Focus, TrackView},
+    ui::{self, App, Focus},
 };
 use crossterm::event::KeyCode;
 use ratatui::{
@@ -17,6 +17,7 @@ use ratatui::{
     widgets::{Block, BorderType, Cell, Paragraph, Row, Table, TableState, Wrap},
     Frame,
 };
+use std::ops::Range;
 
 /// From this width the queue has a column of its own beside the table.
 const WIDE: u16 = 150;
@@ -362,7 +363,7 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
             if roomy {
                 Cell::new(track.title.as_str())
             } else {
-                Cell::new(credited(track, room, palette))
+                Cell::new(credited(&track.title, &track.artist, room, palette))
             },
         ];
         if roomy {
@@ -397,15 +398,15 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
 
 /// A title with its artist after it, in `width` columns. When both do not fit,
 /// a long title still leaves the artist two fifths of them.
-fn credited(track: &TrackView, width: usize, palette: Palette) -> Line<'static> {
+fn credited(title: &str, artist: &str, width: usize, palette: Palette) -> Line<'static> {
     const BETWEEN: &str = " · ";
-    if track.artist.is_empty() {
-        return Line::raw(ui::fit_columns(&track.title, width));
+    if artist.is_empty() {
+        return Line::raw(ui::fit_columns(title, width));
     }
     let width = width.saturating_sub(ui::columns(BETWEEN));
-    let artist = ui::columns(&track.artist).min(width * 2 / 5);
-    let title = ui::fit_columns(&track.title, width - artist);
-    let artist = ui::fit_columns(&track.artist, width - ui::columns(&title));
+    let kept = ui::columns(artist).min(width * 2 / 5);
+    let title = ui::fit_columns(title, width - kept);
+    let artist = ui::fit_columns(artist, width - ui::columns(&title));
     Line::from(vec![
         Span::raw(title),
         Span::styled(
@@ -424,43 +425,134 @@ fn mark(selected: bool, favorite: bool) -> &'static str {
     }
 }
 
+/// The kinds a search returns, by the row of panels they go in, and what their
+/// panel is called.
+const KINDS: [(&str, &str, usize); 7] = [
+    ("track", "Tracks", 0),
+    ("artist", "Artists", 0),
+    ("album", "Albums", 1),
+    ("playlist", "Playlists", 1),
+    ("radio", "Radio", 2),
+    ("audiobook", "Audiobooks", 2),
+    ("podcast", "Podcasts", 2),
+];
+
+/// One panel for each kind of result. Where they do not all fit there is only
+/// the current one, and Tab leads to the others.
 fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
-    let palette = app.palette;
-    let focused = app.focus == Focus::Search && !app.editing;
     app.mouse.add(area, Spot::Pane(Pane::Search));
-    back(app, area, Spot::Browser);
-    let mut title = format!("{BACK} · Results · {}", app.results.len());
-    if !app.search_selection.is_empty() {
-        title.push_str(&format!(" · {} selected", app.search_selection.len()));
-    }
-    let area = pane(frame, area, palette, &title, focused);
+    let focused = app.focus == Focus::Search && !app.editing;
     if app.results.is_empty() {
-        return notice(frame, area, palette, "Press / to search every provider.");
+        back(app, area, Spot::Browser);
+        let title = format!("{BACK} · Results · 0");
+        let area = pane(frame, area, app.palette, &title, focused);
+        return notice(
+            frame,
+            area,
+            app.palette,
+            "Press / to search every provider.",
+        );
     }
-    let rows = app.results.iter().map(|track: &TrackView| {
-        let media = track.media.as_ref();
-        let selected = media.is_some_and(|media| app.search_selection.contains(&media.uri));
-        Row::new([
-            Cell::new(mark(selected, media.is_some_and(|media| media.favorite))),
-            Cell::new(track.title.as_str()),
-            Cell::new(track.artist.as_str()),
-            Cell::new(media.map_or(String::new(), |media| media.kind.replace('_', " "))),
-        ])
-    });
-    Rows {
-        pane: Pane::Search,
-        header: vec!["", "Title", "Artist", "Type"],
-        widths: vec![
-            Constraint::Length(2),
-            Constraint::Fill(3),
-            Constraint::Fill(2),
-            Constraint::Length(15),
-        ],
-        rows: rows.collect(),
-        cursor: app.search_cursor,
-        focused,
+    let panels = app.search_panels();
+    let mut rows: [Vec<(usize, Range<usize>)>; 3] = Default::default();
+    for (kind, (name, _, row)) in KINDS.iter().enumerate() {
+        let found = panels
+            .iter()
+            .find(|panel| app.results[panel.start].kind() == *name);
+        if let Some(panel) = found {
+            rows[*row].push((kind, panel.clone()));
+        }
     }
-    .draw(frame, app, area);
+    let known: usize = rows.iter().map(Vec::len).sum();
+    let rows: Vec<_> = rows.into_iter().filter(|row| !row.is_empty()).collect();
+    let across = rows.iter().map(Vec::len).max().unwrap_or(1) as u16;
+    if known < panels.len()
+        || area.height < 4 * rows.len() as u16
+        || area.width < 24 * across.max(1)
+    {
+        let at = panels.iter().position(|p| p.contains(&app.search_cursor));
+        let at = at.unwrap_or(0);
+        let kind = app.results[panels[at].start].kind();
+        let kind = KINDS.iter().position(|(name, ..)| *name == kind);
+        let more = (panels.len() > 1).then(|| format!(" · {} of {}", at + 1, panels.len()));
+        let more = more.unwrap_or_default();
+        return draw_results(frame, app, area, kind, panels[at].clone(), &more, true);
+    }
+    let heights = Layout::vertical(rows.iter().map(|_| Constraint::Fill(1))).split(area);
+    let mut first = true;
+    for (row, area) in rows.into_iter().zip(heights.iter()) {
+        let widths = Layout::horizontal(row.iter().map(|_| Constraint::Fill(1))).split(*area);
+        for ((kind, panel), area) in row.into_iter().zip(widths.iter()) {
+            draw_results(frame, app, *area, Some(kind), panel, "", first);
+            first = false;
+        }
+    }
+}
+
+/// The results in `panel`. `first` is the panel that leads back.
+fn draw_results(
+    frame: &mut Frame,
+    app: &App,
+    area: Rect,
+    kind: Option<usize>,
+    panel: Range<usize>,
+    more: &str,
+    first: bool,
+) {
+    let palette = app.palette;
+    let current = panel.contains(&app.search_cursor);
+    let focused = current && app.focus == Focus::Search && !app.editing;
+    let name = kind.map_or("Results", |kind| KINDS[kind].1);
+    let mut title = format!("{name} · {}{more}", panel.len());
+    if first {
+        back(app, area, Spot::Browser);
+        title = format!("{BACK} · {title}");
+    }
+    let marks: Vec<_> = app.results[panel.clone()]
+        .iter()
+        .map(|track| {
+            let media = track.media.as_ref();
+            let selected = media.is_some_and(|media| app.search_selection.contains(&media.uri));
+            mark(selected, media.is_some_and(|media| media.favorite))
+        })
+        .collect();
+    let selected = marks.iter().filter(|mark| mark.contains('✓')).count();
+    if selected > 0 {
+        title.push_str(&format!(" · {selected} selected"));
+    }
+    let inner = pane(frame, area, palette, &title, focused);
+    // The marks take their room only where there are any.
+    let lead = if marks.iter().all(|mark| mark.is_empty()) {
+        0
+    } else {
+        3
+    };
+    let room = inner.width.saturating_sub(lead) as usize;
+    let rows = app.results[panel.clone()]
+        .iter()
+        .zip(marks)
+        .map(|(track, mark)| {
+            // The panel says what `title` has in front for the classic list.
+            let title = track.media.as_ref().map_or(&track.title, |m| &m.title);
+            let mut line = credited(title, &track.artist, room, palette);
+            if lead > 0 {
+                let mark = format!("{mark:<0$}", lead as usize);
+                line.spans.insert(0, Span::raw(mark));
+            }
+            Row::new([line])
+        });
+    let table =
+        Table::new(rows, [Constraint::Fill(1)]).row_highlight_style(cursor_style(palette, focused));
+    let visible = inner.height as usize;
+    let place = &app.mouse.panels[kind.unwrap_or(0)];
+    let offset = place.get().min(panel.len().saturating_sub(visible));
+    let mut state = TableState::default()
+        .with_offset(offset)
+        .with_selected(current.then(|| app.search_cursor - panel.start));
+    frame.render_stateful_widget(table, inner, &mut state);
+    place.set(state.offset());
+    let top = panel.start + state.offset();
+    app.mouse.rows(Pane::Search, inner, top, 1, panel.end);
 }
 
 /// What the browser's title says about the page beside its name.

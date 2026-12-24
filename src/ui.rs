@@ -315,6 +315,29 @@ impl App {
         }
     }
 
+    /// The search results by kind, in the order they are in. The classic layout
+    /// has them all in one list.
+    pub fn search_panels(&self) -> Vec<std::ops::Range<usize>> {
+        if self.layout == crate::config::Layout::Classic {
+            return std::iter::once(0..self.results.len()).collect();
+        }
+        let mut panels = Vec::new();
+        let mut start = 0;
+        for same in self.results.chunk_by(|a, b| a.kind() == b.kind()) {
+            panels.push(start..start + same.len());
+            start += same.len();
+        }
+        panels
+    }
+
+    /// The panel the cursor of the search results is in.
+    pub fn search_panel(&self) -> std::ops::Range<usize> {
+        self.search_panels()
+            .into_iter()
+            .find(|panel| panel.contains(&self.search_cursor))
+            .unwrap_or_default()
+    }
+
     /// Bring the sleep timer shown up to date. `now` is Unix time in seconds.
     /// Returns whether what is on screen changes.
     pub fn count_down(&mut self, now: f64) -> bool {
@@ -563,6 +586,22 @@ impl App {
                 Action::None
             }
             KeyCode::Tab | KeyCode::BackTab => {
+                // The panels of the results come before the next pane.
+                if self.focus == Focus::Search {
+                    let panels = self.search_panels();
+                    let at = panels.iter().position(|p| p.contains(&self.search_cursor));
+                    let to = at.and_then(|at| {
+                        if key.code == KeyCode::BackTab {
+                            at.checked_sub(1)
+                        } else {
+                            Some(at + 1)
+                        }
+                    });
+                    if let Some(panel) = to.and_then(|to| panels.get(to)) {
+                        self.search_cursor = panel.start;
+                        return Action::None;
+                    }
+                }
                 self.focus = if key.code == KeyCode::BackTab {
                     match self.focus {
                         Focus::Players => Focus::Search,
@@ -616,6 +655,7 @@ impl App {
             | KeyCode::Home
             | KeyCode::End => {
                 let down = matches!(key.code, KeyCode::Down | KeyCode::Char('j'));
+                let panel = self.search_panel();
                 let (cursor, len) = match self.focus {
                     Focus::Players => (&mut self.player_cursor, self.players.len()),
                     Focus::Queue => (&mut self.queue_cursor, self.queue.len()),
@@ -635,6 +675,9 @@ impl App {
                 } else {
                     cursor.saturating_sub(1)
                 };
+                if self.focus == Focus::Search && !panel.is_empty() {
+                    self.search_cursor = self.search_cursor.clamp(panel.start, panel.end - 1);
+                }
                 Action::None
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
@@ -821,6 +864,11 @@ pub struct TrackView {
 }
 
 impl TrackView {
+    /// What it is; a row without details is a track.
+    pub fn kind(&self) -> &str {
+        self.media.as_ref().map_or("track", |media| &media.kind)
+    }
+
     /// Selection is only for playable tracks, and uses the media URI rather
     /// than a search row's display/fallback URI.
     fn playable_track_uri(&self) -> Option<&str> {
