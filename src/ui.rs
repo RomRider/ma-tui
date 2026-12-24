@@ -972,6 +972,7 @@ pub struct App {
     /// How the spectrum is drawn, from configuration.
     pub spectrum_style: crate::config::Spectrum,
     pub layout: crate::config::Layout,
+    pub source: crate::config::Source,
     pub track_action: crate::config::TrackAction,
     /// Where the last frame put things, for the mouse.
     pub mouse: crate::mouse::Mouse,
@@ -1034,6 +1035,7 @@ impl Default for App {
             artwork_area: None,
             spectrum_style: crate::config::Spectrum::default(),
             layout: crate::config::Layout::default(),
+            source: crate::config::Source::default(),
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
             key_hints: true,

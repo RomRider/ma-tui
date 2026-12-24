@@ -186,6 +186,7 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
             "Layout",
             "Album art",
             "Spectrum",
+            "Music source",
             "Key hints",
             "Mouse",
             "[ Save ]",

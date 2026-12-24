@@ -146,6 +146,12 @@ In the `panes` layout, **‹ Back** in a pane's title leaves it, and the
 an item for its menu, in the queue too. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.
 
+`source` sets how the `panes` layout shows where music comes from: `"code"` (the
+default) puts two letters in front of the title, such as `SP` for Spotify, with a
+`+` if other providers have it too, `"column"` shows the name where there is room
+and `"off"` nothing. The border below a list spells out the sources of the selected
+item, and the player names the one it plays from.
+
 `track_action` sets what Enter and a double-click do with a track, station or
 episode: `"menu"` (the default) opens its menu, `"play"` replaces the queue with
 it, `"play_from_here"` also queues what follows it in an album or playlist,

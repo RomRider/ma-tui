@@ -42,6 +42,18 @@ pub enum TrackAction {
     AddToQueue,
 }
 
+/// How the `panes` layout says which provider an item comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Two coloured letters in front of the title.
+    #[default]
+    Code,
+    /// Its name in a column, or the code where there is no room for one.
+    Column,
+    Off,
+}
+
 /// How album art is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -84,6 +96,7 @@ pub struct Config {
     /// Show album art, where the terminal and the server can both supply it.
     pub album_art: AlbumArt,
     pub layout: Layout,
+    pub source: Source,
     /// Name the keys at the bottom of the screen. Off leaves one status line.
     pub key_hints: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
@@ -108,6 +121,7 @@ impl Default for Config {
             spectrum: Spectrum::default(),
             album_art: AlbumArt::default(),
             layout: Layout::default(),
+            source: Source::default(),
             key_hints: true,
             mouse: true,
             track_action: TrackAction::default(),

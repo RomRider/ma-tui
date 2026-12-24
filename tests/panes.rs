@@ -203,3 +203,83 @@ fn the_queue_beside_the_table_names_the_artists() {
         assert!(line.contains("3:00"), "{line}");
     }
 }
+
+#[test]
+fn sources_are_shown_as_configured() {
+    use ma_tui::config::Source;
+    let mapped = |index: usize, domains: &[&str]| {
+        let mappings: Vec<_> = domains
+            .iter()
+            .map(|d| json!({"provider_domain": d, "provider_instance": format!("{d}--x")}))
+            .collect();
+        Media::parse(
+            &json!({"name": format!("Song {index}"), "item_id": index.to_string(),
+                "provider": "library", "uri": format!("library://track/{index}"),
+                "artists": [{"name": "Somebody"}], "provider_mappings": mappings}),
+            "track",
+        )
+    };
+    let items = vec![
+        mapped(0, &["spotify", "plex"]),
+        mapped(1, &["opensubsonic"]),
+    ];
+    let mut app = App {
+        layout: Layout::Panes,
+        connected: true,
+        focus: Focus::Music,
+        content: Focus::Music,
+        artist: "Somebody".into(),
+        ..Default::default()
+    };
+    app.queue_details = json!({"current_item": {"streamdetails": {"provider": "spotify--x"}}});
+    let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
+    let generation = app.music.generation;
+    app.music.apply(generation, Ok((items.clone(), None)));
+    let show = |app: &mut App, source, width: u16| {
+        app.source = source;
+        let backend = ratatui::backend::TestBackend::new(width, 30);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let rows = cells.chunks(width as usize);
+        rows.map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let row = |text: &str, title: &str| -> String {
+        let line = text.lines().find(|line| line.contains(title)).unwrap();
+        line.to_owned()
+    };
+    let text = show(&mut app, Source::Code, 120);
+    assert!(row(&text, "Song 0").contains("PX+"), "{text}");
+    assert!(row(&text, "Song 1").contains("SU "), "{text}");
+    assert!(text.contains("╰─ Plex, Spotify ─"), "{text}");
+    assert!(text.contains("Somebody · Spotify"), "{text}");
+    let text = show(&mut app, Source::Column, 120);
+    assert!(text.contains("Source"), "{text}");
+    assert!(row(&text, "Song 0").contains("Plex +1"), "{text}");
+    // Too narrow for names.
+    let text = show(&mut app, Source::Column, 80);
+    assert!(row(&text, "Song 0").contains("PX+"), "{text}");
+    let text = show(&mut app, Source::Off, 120);
+    assert!(!text.contains("PX+") && !text.contains("Plex") && !text.contains("Spotify"));
+
+    // The queue and the search results say it too.
+    let track = |media: &Media| TrackView {
+        id: media.id.clone(),
+        title: media.title.clone(),
+        artist: "Somebody".into(),
+        media: Some(media.clone()),
+        ..Default::default()
+    };
+    app.queue = items.iter().map(track).collect();
+    app.results = app.queue.clone();
+    for pane in [Focus::Queue, Focus::Search] {
+        (app.focus, app.content) = (pane, pane);
+        let text = show(&mut app, Source::Code, 120);
+        assert!(row(&text, "Song 0").contains("PX+"), "{text}");
+        assert!(text.contains(" Plex, Spotify "), "{text}");
+        let text = show(&mut app, Source::Column, 120);
+        assert!(row(&text, "Song 1").contains("Subsonic"), "{text}");
+    }
+}

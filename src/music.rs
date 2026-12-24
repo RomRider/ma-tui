@@ -223,6 +223,8 @@ pub struct Media {
     pub favorite: bool,
     /// Whether this row is the server's library copy rather than a provider mapping.
     pub in_library: bool,
+    /// The domains of the providers that have it, the preferred one first.
+    pub sources: Vec<String>,
     pub playable: bool,
     pub available: bool,
     /// Listening progress, for the media types that report it.
@@ -248,6 +250,7 @@ impl Media {
             provider: String::new(),
             favorite: false,
             in_library: false,
+            sources: Vec::new(),
             playable: false,
             available: true,
             fully_played: false,
@@ -336,6 +339,7 @@ impl Media {
             provider,
             favorite: v["favorite"] == true,
             in_library,
+            sources: crate::source::of(v),
             available: v["available"] != false,
             playable: !uri.is_empty()
                 && v["is_playable"].as_bool().unwrap_or(matches!(

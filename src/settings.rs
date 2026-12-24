@@ -1,6 +1,6 @@
 use crate::{
     api::ApiClient,
-    config::{AlbumArt, Config, Layout as Arrangement, Spectrum, TrackAction},
+    config::{AlbumArt, Config, Layout as Arrangement, Source, Spectrum, TrackAction},
     mouse::{Mouse, Spot},
     theme::Palette,
     ui::{Action, App},
@@ -31,10 +31,11 @@ pub const NOTIFICATIONS: usize = 10;
 pub const ARRANGEMENT: usize = 11;
 pub const ART: usize = 12;
 pub const SPECTRUM: usize = 13;
-pub const HINTS: usize = 14;
-pub const MOUSE: usize = 15;
-pub const SAVE: usize = 16;
-const FIELDS: usize = 17;
+pub const SOURCE: usize = 14;
+pub const HINTS: usize = 15;
+pub const MOUSE: usize = 16;
+pub const SAVE: usize = 17;
+const FIELDS: usize = 18;
 
 /// Each box and the fields in it.
 const BOXES: [(&str, std::ops::Range<usize>); 4] = [
@@ -59,6 +60,7 @@ const LABELS: [&str; SAVE] = [
     "Layout",
     "Album art",
     "Spectrum",
+    "Music source",
     "Key hints",
     "Mouse",
 ];
@@ -212,6 +214,11 @@ impl Settings {
                 &[Spectrum::Braille, Spectrum::Blocks],
                 forward,
             ),
+            SOURCE => cycle(
+                &mut config.source,
+                &[Source::Code, Source::Column, Source::Off],
+                forward,
+            ),
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
             _ => return false,
@@ -329,6 +336,12 @@ impl Settings {
                 Spectrum::Blocks => "blocks",
             }
             .into(),
+            SOURCE => match config.source {
+                Source::Code => "short code",
+                Source::Column => "name",
+                Source::Off => "off",
+            }
+            .into(),
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
             _ => String::new(),
@@ -353,6 +366,7 @@ impl Settings {
             ARRANGEMENT => "Classic has the player on top. Panes has a library sidebar and the player at the bottom.",
             ART => "Automatic picks the best your terminal can draw. Blocks work in every terminal.",
             SPECTRUM => "Braille is finer. Use blocks if your font has no braille characters.",
+            SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
             _ if self.keeps_login() => "Save and return to the player.",
@@ -771,6 +785,7 @@ pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
     app.key_hints = config.key_hints;
     app.layout = config.layout;
+    app.source = config.source;
     app.track_action = config.track_action;
     app.mouse.enabled = config.mouse;
 }
