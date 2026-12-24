@@ -479,6 +479,14 @@ impl App {
         match key.code {
             KeyCode::Char('q') => Action::Quit,
             KeyCode::F(3) | KeyCode::Char('b') => {
+                // The library has its own pane there, so asking again from the
+                // table leads to it however deep the page is.
+                if self.layout == crate::config::Layout::Panes
+                    && self.focus == Focus::Music
+                    && self.content == Focus::Music
+                {
+                    self.music.home();
+                }
                 self.focus = Focus::Music;
                 self.content = Focus::Music;
                 Action::None
@@ -515,6 +523,17 @@ impl App {
                         Focus::Search => Focus::Players,
                     }
                 };
+                // The panes layout has no search pane until there is a search.
+                if self.layout == crate::config::Layout::Panes
+                    && self.focus == Focus::Search
+                    && self.results.is_empty()
+                {
+                    self.focus = if key.code == KeyCode::BackTab {
+                        Focus::Queue
+                    } else {
+                        Focus::Players
+                    };
+                }
                 // Music and search share the right pane; the queue has its own.
                 if matches!(self.focus, Focus::Music | Focus::Search) {
                     self.content = self.focus;
@@ -841,6 +860,7 @@ pub struct App {
     pub artwork_area: Option<Rect>,
     /// How the spectrum is drawn, from configuration.
     pub spectrum_style: crate::config::Spectrum,
+    pub layout: crate::config::Layout,
     /// Name the keys at the bottom; off leaves one status line.
     pub key_hints: bool,
     /// Set while drawing when the spectrum is on screen. It is driven by the
@@ -897,6 +917,7 @@ impl Default for App {
             cell: None,
             artwork_area: None,
             spectrum_style: crate::config::Spectrum::default(),
+            layout: crate::config::Layout::default(),
             key_hints: true,
             scrolling: false,
             animating: false,
@@ -929,6 +950,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     }
     app.scrolling = false;
     app.artwork_area = None;
+    if app.layout == crate::config::Layout::Panes {
+        crate::panes::draw(frame, app, area);
+        return;
+    }
     // Keep the queue and browser at least three rows tall. Full key labels wrap
     // at separators, while cramped terminals show a compact set of full labels.
     // The player carries the spectrum when this run has local audio.
@@ -1044,19 +1069,25 @@ fn message(app: &App, width: usize) -> String {
     if app.key_hints {
         return format!("{}\n{}", app.status, app.audio_status);
     }
-    let state = app.audio_status.split(" · ").nth(1).unwrap_or_default();
-    let trouble = ["reconnecting", "recovering", "failed", "unknown"]
-        .iter()
-        .any(|word| state.starts_with(word));
-    let mut line = app.status.lines().next().unwrap_or_default().to_owned();
-    if trouble {
-        line = format!("{} · {line}", app.audio_status);
-    }
+    let mut line = status_line(app);
     let used = Line::raw(line.as_str()).width();
     // The status matters more than the reminder, so it is never cut for it.
     if !takes_input(app) && used + 2 + MORE.len() <= width {
         line.push_str(&" ".repeat(width - used - MORE.len()));
         line.push_str(MORE);
+    }
+    line
+}
+
+/// The status, with local audio before it only when that is in trouble.
+pub(crate) fn status_line(app: &App) -> String {
+    let state = app.audio_status.split(" · ").nth(1).unwrap_or_default();
+    let trouble = ["reconnecting", "recovering", "failed", "unknown"]
+        .iter()
+        .any(|word| state.starts_with(word));
+    let line = app.status.lines().next().unwrap_or_default().to_owned();
+    if trouble {
+        return format!("{} · {line}", app.audio_status);
     }
     line
 }
@@ -1121,7 +1152,7 @@ const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) ch
 
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
-fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String> {
+pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String> {
     // Without hints, only a view with keys of its own still names them. The
     // search field already does, on its own line.
     if !app.key_hints && (!takes_input(app) || app.editing) {
@@ -1544,12 +1575,12 @@ fn track_items<'a>(
 }
 
 /// How many terminal columns `text` takes.
-fn columns(text: &str) -> usize {
+pub(crate) fn columns(text: &str) -> usize {
     ratatui::text::Span::raw(text).width()
 }
 
 /// `text` cut to at most `width` columns, ending in `…` when cut.
-fn fit_columns(text: &str, width: usize) -> String {
+pub(crate) fn fit_columns(text: &str, width: usize) -> String {
     if columns(text) <= width {
         return text.to_owned();
     }
@@ -1669,7 +1700,7 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-fn progress(app: &App) -> f64 {
+pub(crate) fn progress(app: &App) -> f64 {
     if app.duration > 0.0 && app.elapsed.is_finite() && app.duration.is_finite() {
         (app.elapsed / app.duration).clamp(0.0, 1.0)
     } else {
@@ -1677,7 +1708,7 @@ fn progress(app: &App) -> f64 {
     }
 }
 
-fn transport(state: &str) -> &'static str {
+pub(crate) fn transport(state: &str) -> &'static str {
     match state {
         "playing" => "▶",
         "paused" => "⏸",
@@ -1687,7 +1718,7 @@ fn transport(state: &str) -> &'static str {
 
 /// Advance the visualizer for this frame and report why it is empty when it
 /// is. Bars are only ever drawn from decoded samples this process is playing.
-fn spectrum(app: &mut App, width: u16) -> Option<String> {
+pub(crate) fn spectrum(app: &mut App, width: u16) -> Option<String> {
     let (bars, _, _) = crate::visualizer::columns(width, app.spectrum_style);
     let now = std::time::Instant::now();
     let captured = app.spectrum.as_ref().map(|analyzer| analyzer.capture(now));

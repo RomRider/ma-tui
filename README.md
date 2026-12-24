@@ -128,6 +128,12 @@ The bottom two hint lines name the keys for the focused pane and the transport.
 Set `key_hints = false` to leave a single status line there instead; menus and
 text fields still name their keys, and **?** lists the playback controls.
 
+`layout = "panes"` arranges the screen as bordered panes with one line per item:
+the library and players in a sidebar, one table for whatever is open, and a small
+player at the bottom. The table shows the queue until something is opened, and a
+wide window keeps the queue beside it. Pressing **b** in the table returns to the
+library. The default is `layout = "classic"`.
+
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently
 played**, favorite tracks, albums, artists, playlists and radio, then the

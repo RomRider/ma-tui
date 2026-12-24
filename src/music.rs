@@ -210,6 +210,11 @@ impl Order {
 pub struct Media {
     pub title: String,
     pub detail: String,
+    /// The artists and album on their own, for a listing with columns.
+    pub artist: String,
+    pub album: String,
+    /// Seconds, or zero when the server does not say.
+    pub duration: f64,
     pub uri: String,
     pub kind: String,
     /// Library identity, kept so an item can be named back to the server.
@@ -234,6 +239,9 @@ impl Media {
         Self {
             title: title.into(),
             detail: "Enter to browse".into(),
+            artist: String::new(),
+            album: String::new(),
+            duration: 0.0,
             uri: String::new(),
             kind: "folder".into(),
             id: String::new(),
@@ -311,6 +319,17 @@ impl Media {
         Self {
             title: clean(&value("name")),
             detail,
+            artist: clean(
+                &v["artists"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|artist| artist["name"].as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            album: clean(v["album"]["name"].as_str().unwrap_or_default()),
+            duration: v["duration"].as_f64().unwrap_or_default(),
             uri: uri.clone(),
             kind: kind.clone(),
             id,
@@ -743,6 +762,11 @@ impl Browser {
         self.loading = false;
         self.error.clear();
         self.page = self.history.pop().unwrap_or_default();
+    }
+    /// Leave every open page for the library, keeping its place.
+    pub fn home(&mut self) {
+        self.history.truncate(1);
+        self.back();
     }
     pub fn apply(
         &mut self,
