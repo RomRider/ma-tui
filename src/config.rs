@@ -101,6 +101,8 @@ pub struct Config {
     pub source: Source,
     /// Name the keys at the bottom of the screen. Off leaves one status line.
     pub key_hints: bool,
+    /// Ask before `q` quits.
+    pub confirm_quit: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
     pub mouse: bool,
     pub track_action: TrackAction,
@@ -125,6 +127,7 @@ impl Default for Config {
             layout: Layout::default(),
             source: Source::default(),
             key_hints: true,
+            confirm_quit: false,
             mouse: true,
             track_action: TrackAction::default(),
             mpris: true,

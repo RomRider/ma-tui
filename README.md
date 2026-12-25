@@ -216,7 +216,7 @@ playback.
 | ? / F1 | Open playback/player controls |
 | F2 | Settings; playback goes on |
 | r | Reload the music listing, or refresh player/queue state |
-| q / Ctrl-C | Quit and restore terminal |
+| q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: **y** or Enter quits, **n** or Esc stays |
 
 Press **x** on an available, playable track in Music or Search to toggle its
 selection mark; albums, playlists and folders cannot be selected. **A** opens a

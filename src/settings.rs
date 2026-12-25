@@ -34,8 +34,9 @@ pub const SPECTRUM: usize = 13;
 pub const SOURCE: usize = 14;
 pub const HINTS: usize = 15;
 pub const MOUSE: usize = 16;
-pub const SAVE: usize = 17;
-const FIELDS: usize = 18;
+pub const CONFIRM: usize = 17;
+pub const SAVE: usize = 18;
+const FIELDS: usize = 19;
 
 /// Each box and the fields in it.
 const BOXES: [(&str, std::ops::Range<usize>); 4] = [
@@ -63,6 +64,7 @@ const LABELS: [&str; SAVE] = [
     "Music source",
     "Key hints",
     "Mouse",
+    "Ask before quitting",
 ];
 /// The column the values start in.
 const LABEL: usize = 20;
@@ -221,6 +223,7 @@ impl Settings {
             ),
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
+            CONFIRM => config.confirm_quit = !config.confirm_quit,
             _ => return false,
         }
         true
@@ -362,6 +365,7 @@ impl Settings {
             .into(),
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
+            CONFIRM => on_off(config.confirm_quit),
             _ => String::new(),
         }
     }
@@ -387,6 +391,7 @@ impl Settings {
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
+            CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
             _ if self.keeps_login() => "Save and return to the player.",
             _ => "Log in to the server, then save. Nothing is saved if the login fails.",
         }
@@ -802,6 +807,7 @@ pub fn only_display(a: &Config, b: &Config) -> bool {
 pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
     app.key_hints = config.key_hints;
+    app.confirm_quit = config.confirm_quit;
     if app.layout != config.layout {
         app.narrowing = false;
     }

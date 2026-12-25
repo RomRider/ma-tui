@@ -601,6 +601,10 @@ impl App {
             }
         }
         match key.code {
+            KeyCode::Char('q') if self.confirm_quit => {
+                self.menu = Some(crate::controls::Menu::quit(self));
+                Action::None
+            }
             KeyCode::Char('q') => Action::Quit,
             KeyCode::F(3) | KeyCode::Char('b') => {
                 // The library has its own pane there, so asking again from the
@@ -1009,6 +1013,8 @@ pub struct App {
     pub mouse: crate::mouse::Mouse,
     /// Name the keys at the bottom; off leaves one status line.
     pub key_hints: bool,
+    /// Ask before `q` quits, from configuration.
+    pub confirm_quit: bool,
     /// Set while drawing when the spectrum is on screen. It is driven by the
     /// audio rather than by state changes, so it needs frames of its own; the
     /// rest of the interface still costs nothing when nothing has changed.
@@ -1073,6 +1079,7 @@ impl Default for App {
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
             key_hints: true,
+            confirm_quit: false,
             scrolling: false,
             animating: false,
         }

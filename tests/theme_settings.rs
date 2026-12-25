@@ -189,6 +189,7 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
             "Music source",
             "Key hints",
             "Mouse",
+            "Ask before quitting",
             "[ Save ]",
         ] {
             let shown = screen(&mut app, width, height).join("\n");
