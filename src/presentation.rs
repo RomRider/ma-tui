@@ -400,6 +400,13 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     available: p.available,
                 })
                 .collect();
+            // The server lists them as they happened to register. What plays is
+            // not part of the order, or rows would move under the pointer.
+            let own = app.local_endpoint.as_deref().unwrap_or_default();
+            app.players.sort_by_cached_key(|p| {
+                let name = crate::filter::fold(&p.name);
+                (!matches_endpoint(p, own), !p.available, name, p.id.clone())
+            });
             app.player_cursor = cursor_id
                 .and_then(|id| app.players.iter().position(|p| p.id == id))
                 .unwrap_or(0);

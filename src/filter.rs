@@ -16,7 +16,7 @@ const LIMIT: usize = 128;
 
 /// Lower case and without the accents of the Latin alphabets, so that what is
 /// easy to type finds what is not.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {
