@@ -559,3 +559,17 @@ fn a_filter_is_drawn_at_every_size() {
         }
     }
 }
+
+#[test]
+fn the_play_bar_names_the_quality_in_its_border() {
+    let mut app = app();
+    let last = |app: &mut App| screen(app, 100, 30).pop().unwrap();
+    assert!(!last(&mut app).contains("kHz"));
+    app.queue_details = json!({"current_item": {"streamdetails": {"audio_format": {
+        "content_type": "flac", "sample_rate": 96000, "bit_depth": 24, "channels": 2
+    }}}});
+    app.title = "A long title ".repeat(20);
+    app.status = "Failed ".repeat(30);
+    let line = last(&mut app);
+    assert!(line.ends_with("─ FLAC 96 kHz 24-bit ─╯"), "{line}");
+}

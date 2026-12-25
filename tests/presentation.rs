@@ -653,3 +653,28 @@ fn a_command_is_only_mentioned_when_its_answer_is_slow() {
     app.expire_notice(after(5000));
     assert_eq!(app.status, "Disconnected · data stale");
 }
+
+#[test]
+fn quality_names_what_matters_for_the_kind_of_file() {
+    let quality = |format: serde_json::Value| {
+        ma_tui::presentation::quality(&serde_json::json!({
+            "current_item": {"streamdetails": {"audio_format": format}}
+        }))
+    };
+    // As Music Assistant sends them: kbps, and a bit depth for every file.
+    for (codec, kbps, rate, depth, channels, expected) in [
+        ("flac", 2304, 96000, 24, 2, "FLAC 96 kHz 24-bit"),
+        ("mp3", 320, 44100, 16, 2, "MP3 320 kbps 44.1 kHz"),
+        ("ogg", 0, 44100, 16, 2, "OGG 44.1 kHz"),
+        ("aac", 256000, 48000, 16, 1, "AAC 256 kbps 48 kHz mono"),
+        ("flac", 0, 48000, 16, 6, "FLAC 48 kHz 16-bit 6ch"),
+    ] {
+        let format = serde_json::json!({
+            "content_type": codec, "codec_type": "?", "bit_rate": kbps,
+            "sample_rate": rate, "bit_depth": depth, "channels": channels
+        });
+        assert_eq!(quality(format).as_deref(), Some(expected));
+    }
+    assert_eq!(quality(serde_json::json!({"content_type": "?"})), None);
+    assert_eq!(quality(serde_json::Value::Null), None);
+}
