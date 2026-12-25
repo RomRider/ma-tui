@@ -19,9 +19,7 @@ no companion player process is required.
 > - Fixes, such as music that started by itself and a process left behind by a
 >   closed terminal
 >
-> The fork has no packages of its own yet, so
-> [build it from source](#build-and-local-install). Please do not report problems
-> with it to the original project.
+> Please do not report problems with the fork to the original project.
 
 - Browse and search library and provider content; favourite items, add provider
   items to the library, and choose where to play them.
@@ -42,8 +40,13 @@ See [Known limitations](#known-limitations).
 
 ## Installation
 
-These packages are of the **original MA-TUI**, without what this fork adds. For the
-fork, [build from source](#build-and-local-install).
+**This fork:** download the Linux x86-64 archive and `SHA256SUMS` from
+[its latest release](https://github.com/RomRider/ma-tui/releases/latest), check it
+as below, unpack it and follow its `INSTALL.txt`. It needs glibc 2.36 or later, as
+in Debian 12, Ubuntu 24.04 or Fedora 37. Or
+[build from source](#build-and-local-install).
+
+**The original MA-TUI**, without what the fork adds, also comes as packages.
 
 Download the Flatpak bundle, Arch package or Linux x86-64 archive along with
 `SHA256SUMS` from the [latest release](https://github.com/brdweb/ma-tui/releases/latest),

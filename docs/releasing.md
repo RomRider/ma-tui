@@ -1,5 +1,24 @@
 # Releases
 
+## This fork
+
+`.github/workflows/release.yml` makes them. Every push to `personal` runs the
+checks and then updates one pull request with the next version, `Cargo.toml`,
+`Cargo.lock` and `CHANGELOG.md`, from the commit titles since the last release:
+`fix:` raises the last number, `feat:` the middle one, and `feat!:` or a
+`BREAKING CHANGE:` footer the first. Other kinds make no release. A
+`Release-As: x.y.z` footer sets the version by hand.
+
+Merging that pull request makes the release. The program is built on Debian 12 and
+packed by `packaging/fork_release.py`; the release stays a draft until its files
+are there. If a job fails, run the failed ones again.
+
+The repository setting "Allow GitHub Actions to create and approve pull requests"
+has to be on. The fork has its own version numbers, so when merging from the
+original project keep the fork's in `Cargo.toml` and `Cargo.lock`.
+
+## The original project
+
 Releases require explicit user authorization. The latest stable release is
 `v1.3.0`, targeting Music Assistant 2.11.1; the previous release is `v1.2.1`.
 `v0.9.0` was the first as ma-tui. `v0.1.0-beta.2` was
