@@ -396,19 +396,21 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
         }
         Spot::Line(index) => {
             let now = Instant::now();
-            // The first click can move the lines, back to the one being sung.
-            // The one it was on is what the second one means.
+            // The music can move the lines between the two clicks. The first
+            // one says which is meant.
             let first = app
                 .mouse
                 .line
                 .take()
                 .filter(|(_, at, when)| *at == row && now.duration_since(*when) <= DOUBLE);
             let side = app.lyrics.as_mut()?;
-            side.following = true;
+            // Following again waits until it is clear that this was all, or
+            // the lines would go there and then to where the second click leads.
             let Some((index, ..)) = first else {
                 app.mouse.line = Some((index, row, now));
-                return Some(Action::None);
+                return None;
             };
+            side.following = true;
             let start = side.cues.get(index)?.start;
             if !can_seek(app) {
                 return Some(Action::None);
@@ -419,6 +421,17 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
         }
         Spot::Player | Spot::Setting(_) | Spot::Step(..) => None,
     }
+}
+
+/// Have the lyrics follow the music again once a click on them was not the
+/// first of two. Returns whether that changed anything.
+pub fn expire_click(app: &mut App, now: Instant) -> bool {
+    let single = |line: &mut (usize, u16, Instant)| now.saturating_duration_since(line.2) > DOUBLE;
+    if app.mouse.line.take_if(single).is_none() {
+        return false;
+    }
+    let side = app.lyrics.as_mut();
+    side.is_some_and(|side| !std::mem::replace(&mut side.following, true))
 }
 
 /// Whether there is a player to seek on.

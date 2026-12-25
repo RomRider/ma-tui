@@ -451,8 +451,7 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     );
     assert!(screen(&mut app).contains("Line 60."));
 
-    // A double-click plays from the line, also when the first click of it
-    // brings back another one there.
+    // A double-click plays from the line. The first click moves nothing yet.
     let twice = |app: &mut App, text: &str| {
         let shown = screen(app);
         let mut lines = shown.lines().enumerate();
@@ -464,8 +463,9 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
             row: row as u16,
             modifiers: KeyModifiers::NONE,
         };
-        assert_eq!(mouse::event(app, event), Some(Action::None));
-        screen(app);
+        assert_eq!(mouse::event(app, event), None);
+        assert!(!mouse::expire_click(app, Instant::now()));
+        assert_eq!(screen(app), shown);
         mouse::event(app, event).unwrap()
     };
     app.duration = 600.0;
@@ -477,6 +477,29 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     }
     assert_eq!(twice(&mut app, "Line 2."), Action::Seek(9.0));
     assert_eq!(twice(&mut app, "Line 0."), Action::Seek(0.0));
+    // One alone follows the music again, a moment later.
+    app.lyrics.as_mut().unwrap().following = false;
+    let event = |row| crossterm::event::MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 80,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let shown = screen(&mut app);
+    let row = shown
+        .lines()
+        .position(|line| line.contains("Line 1."))
+        .unwrap() as u16;
+    let column = shown.lines().nth(row as usize).unwrap();
+    let column = column[..column.find("Line 1.").unwrap()].chars().count() as u16;
+    let event = crossterm::event::MouseEvent {
+        column,
+        ..event(row)
+    };
+    assert_eq!(mouse::event(&mut app, event), None);
+    let later = Instant::now() + Duration::from_millis(500);
+    assert!(mouse::expire_click(&mut app, later));
+    assert!(app.lyrics.as_ref().unwrap().following);
     app.connected = false;
     assert_eq!(twice(&mut app, "Line 1."), Action::None);
     app.connected = true;

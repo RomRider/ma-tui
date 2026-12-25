@@ -244,9 +244,46 @@ impl App {
         } else {
             position.max(0.0)
         };
+        let now = std::time::Instant::now();
         self.elapsed = position;
-        self.elapsed_at = Some(std::time::Instant::now());
+        self.elapsed_at = Some(now);
+        self.sought = Some(Sought {
+            when: now,
+            refused: None,
+        });
         Action::Seek(position)
+    }
+
+    /// Take the position the server gives, which was right at `at`. Just after
+    /// a seek it can still be the one from before it, or that of a player that
+    /// starts over; going there and back would be seen.
+    pub fn take_position(&mut self, elapsed: f64, at: std::time::Instant) {
+        const NEAR: f64 = 2.5;
+        if let Some(sought) = &mut self.sought {
+            if (elapsed + at.elapsed().as_secs_f64() - self.elapsed).abs() > NEAR {
+                // From before the seek it says nothing about it.
+                if at >= sought.when {
+                    sought.refused = Some((elapsed, at));
+                }
+                return;
+            }
+            sought.refused = None;
+        }
+        self.elapsed = elapsed;
+        self.elapsed_at = Some(at);
+    }
+
+    /// Believe the server again some time after a seek, also if that did not
+    /// lead where it should. Returns whether that changed anything.
+    pub fn expire_seek(&mut self, now: std::time::Instant) -> bool {
+        const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
+        let settled = |sought: &mut Sought| now.saturating_duration_since(sought.when) >= SETTLED;
+        let Some((elapsed, at)) = self.sought.take_if(settled).and_then(|old| old.refused) else {
+            return false;
+        };
+        self.elapsed = elapsed;
+        self.elapsed_at = Some(at);
+        true
     }
 
     /// Where the lyrics are, which is a little ahead of the music.
@@ -1100,6 +1137,13 @@ pub enum Focus {
     Library,
 }
 
+/// A seek that was just made.
+pub struct Sought {
+    when: std::time::Instant,
+    /// The last position that did not fit it, and when that was right.
+    refused: Option<(f64, std::time::Instant)>,
+}
+
 pub struct App {
     pub music: crate::music::Browser,
     /// Decoded local samples, when MA-TUI itself is a speaker this run.
@@ -1135,6 +1179,8 @@ pub struct App {
     /// When `elapsed` was last set, so the position can be carried forward
     /// between snapshots. `None` means there is nothing to carry.
     pub elapsed_at: Option<std::time::Instant>,
+    /// The seek made last, for as long as positions may not know of it.
+    pub sought: Option<Sought>,
     pub duration: f64,
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
@@ -1256,6 +1302,7 @@ impl Default for App {
             artist: "Select a player and press Enter".into(),
             elapsed: 0.0,
             elapsed_at: None,
+            sought: None,
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),

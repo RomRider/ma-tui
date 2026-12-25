@@ -90,3 +90,48 @@ fn a_position_counts_from_when_it_was_measured() {
     app.advance(now + Duration::from_secs(5));
     assert!((app.elapsed - 0.4).abs() < 0.001, "{}", app.elapsed);
 }
+
+#[test]
+fn a_seek_is_not_undone_by_positions_from_before_it() {
+    let mut app = App {
+        queue_id: "q".into(),
+        duration: 200.0,
+        elapsed: 20.0,
+        ..Default::default()
+    };
+    let tell = |app: &mut App, seconds| apply(app, Update::Elapsed("q".into(), seconds));
+    app.seek_to(100.0);
+    tell(&mut app, 21.0);
+    assert_eq!(app.elapsed, 100.0, "still the old one");
+    tell(&mut app, 0.0);
+    assert_eq!(app.elapsed, 100.0, "a player that starts over");
+    tell(&mut app, 99.2);
+    assert_eq!(app.elapsed, 99.2, "a correction");
+    let later = Instant::now() + Duration::from_secs(3);
+    assert!(!app.expire_seek(later), "nothing was left out");
+    tell(&mut app, 21.0);
+    assert_eq!(app.elapsed, 21.0, "the server is believed again");
+
+    // A seek that did not work is given up.
+    app.seek_to(100.0);
+    tell(&mut app, 22.0);
+    assert!(!app.expire_seek(Instant::now()));
+    assert_eq!(app.elapsed, 100.0);
+    assert!(app.expire_seek(later + Duration::from_secs(1)));
+    assert_eq!(app.elapsed, 22.0);
+
+    // Another track starts where the server says.
+    app.seek_to(100.0);
+    let queue = Queue {
+        id: "q".into(),
+        details: json!({"current_item": {"queue_item_id": "next"}}),
+        elapsed: 1.0,
+        duration: 200.0,
+        ..Default::default()
+    };
+    apply(&mut app, Update::Queue("p".into(), Ok(queue.clone())));
+    assert_eq!(app.elapsed, 100.0, "another player's");
+    app.selected_id = Some("p".into());
+    apply(&mut app, Update::Queue("p".into(), Ok(queue)));
+    assert_eq!(app.elapsed, 1.0);
+}
