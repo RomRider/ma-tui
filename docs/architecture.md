@@ -22,6 +22,9 @@ dependencies retain their own licenses. Release gates are in `docs/releasing.md`
 Selecting a remote player does not move playback or start local audio. Enabling
 local audio registers an endpoint but does not issue a play command; MA may send
 audio to that endpoint independently, including when a prior queue resumes.
+Quitting, SIGTERM and closing the terminal send `client/goodbye` first, so the
+server ends what was playing there. A dropped connection sends none: the server
+then keeps the session for a while and resumes it when the endpoint is back.
 No automatic fallback from missing explicit headphones/DAC to system speakers.
 
 The pinned CPAL ALSA backend prepares its output after reporting an XRUN.

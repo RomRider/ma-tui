@@ -42,10 +42,12 @@ pub fn run(
     }
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    // What closing the window sends.
+    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let quit = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let signal_quit = quit.clone();
     let _signals = SignalTask(tokio::spawn(async move {
-        tokio::select! { _=terminate.recv()=>{}, _=interrupt.recv()=>{} }
+        tokio::select! { _=terminate.recv()=>{}, _=interrupt.recv()=>{}, _=hangup.recv()=>{} }
         signal_quit.store(true, std::sync::atomic::Ordering::Release);
     }));
     static PANIC_HOOK: std::sync::Once = std::sync::Once::new();

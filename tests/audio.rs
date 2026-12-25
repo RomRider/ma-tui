@@ -1704,3 +1704,62 @@ async fn a_current_server_gets_the_current_message_names() {
         handle.shutdown().await;
     }
 }
+
+#[tokio::test]
+async fn leaving_says_goodbye_and_a_restart_does_not() {
+    // With and without the relay that renames messages for newer servers.
+    for schema in [65, 133] {
+        for leaves in [true, false] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let fixture = {
+                let mut config = config(format!("http://{}", listener.local_addr().unwrap()));
+                config.schema = Some(std::sync::Arc::new(schema.into()));
+                config
+            };
+            let state = std::sync::Arc::new(std::sync::Mutex::new(RecoveryState::default()));
+            let mut handle = audio::start_with_output(fixture, move || {
+                Ok(RecoveringOutput {
+                    attempt: 1,
+                    state: state.clone(),
+                    fail_begin: false,
+                })
+            })
+            .unwrap();
+            let server = tokio::spawn(async move {
+                use futures_util::StreamExt;
+                let (tcp, _) = listener.accept().await.unwrap();
+                let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+                recovered_session(&mut ws).await;
+                let mut goodbyes = Vec::new();
+                while let Some(Ok(message)) = ws.next().await {
+                    let Ok(text) = message.to_text() else {
+                        continue;
+                    };
+                    if text.contains("client/goodbye") {
+                        goodbyes.push(serde_json::from_str::<serde_json::Value>(text).unwrap());
+                    }
+                }
+                goodbyes
+            });
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while handle.status.borrow().state != "connected" {
+                    handle.status.changed().await.unwrap();
+                }
+            })
+            .await
+            .unwrap();
+            if leaves {
+                handle.leave().await;
+            } else {
+                handle.shutdown().await;
+            }
+            let goodbyes = tokio::time::timeout(Duration::from_secs(3), server)
+                .await
+                .unwrap()
+                .unwrap();
+            let reasons: Vec<_> = goodbyes.iter().map(|g| &g["payload"]["reason"]).collect();
+            let expected: &[&str] = if leaves { &["shutdown"] } else { &[] };
+            assert_eq!(reasons, expected, "schema {schema}, leaves {leaves}");
+        }
+    }
+}

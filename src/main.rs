@@ -527,7 +527,13 @@ async fn main() -> Result<()> {
             });
         if !keep {
             if let Some((audio, _)) = speaker.take() {
-                audio.shutdown().await;
+                // One that only changes its settings is back in a moment, and
+                // what it was playing goes on.
+                if next.is_some() {
+                    audio.shutdown().await;
+                } else {
+                    audio.leave().await;
+                }
             }
         }
         result?;
