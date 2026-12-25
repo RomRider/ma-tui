@@ -1184,3 +1184,27 @@ fn only_routine_notices_expire() {
         assert_eq!(app.status, lasting);
     }
 }
+
+#[test]
+fn the_search_field_keeps_its_text_until_it_is_cleared() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    let mut app = ui::App::default();
+    let mut press = |code, modifiers| {
+        let action = app.key(crossterm::event::KeyEvent::new(code, modifiers));
+        (action, app.query.clone(), app.editing)
+    };
+    let none = KeyModifiers::NONE;
+    press(KeyCode::Char('/'), none);
+    press(KeyCode::Char('a'), none);
+    press(KeyCode::Char('b'), none);
+    let (action, ..) = press(KeyCode::Enter, none);
+    assert!(action == ui::Action::Search("ab".into()));
+    // Coming back to it, it can be added to.
+    assert_eq!(press(KeyCode::Char('/'), none).1, "ab");
+    assert_eq!(press(KeyCode::Char('c'), none).1, "abc");
+    let (_, query, editing) = press(KeyCode::Esc, none);
+    assert!(query == "abc" && !editing);
+    press(KeyCode::Char('/'), none);
+    let (_, query, editing) = press(KeyCode::Char('u'), KeyModifiers::CONTROL);
+    assert!(query.is_empty() && editing);
+}

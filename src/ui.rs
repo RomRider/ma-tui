@@ -461,7 +461,17 @@ impl App {
                 KeyCode::Backspace => {
                     self.query.pop();
                 }
-                KeyCode::Char(c) if !c.is_control() && self.query.len() < 256 => self.query.push(c),
+                // The last search is still there, to be changed or cleared.
+                KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.query.clear();
+                }
+                KeyCode::Char(c)
+                    if !c.is_control()
+                        && !key.modifiers.contains(KeyModifiers::CONTROL)
+                        && self.query.len() < 256 =>
+                {
+                    self.query.push(c);
+                }
                 _ => {}
             }
             return Action::None;
@@ -632,7 +642,6 @@ impl App {
                 self.editing = true;
                 self.focus = Focus::Search;
                 self.content = Focus::Search;
-                self.query.clear();
                 Action::None
             }
             KeyCode::Tab | KeyCode::BackTab => {
@@ -1286,7 +1295,7 @@ fn hints(app: &App) -> &'static str {
         return "Enter keep filter · Esc clear filter · Up/Down move";
     }
     if app.editing {
-        return "Enter submit search · Esc cancel search";
+        return "Enter submit search · Ctrl-U clear · Esc cancel search";
     }
     match app.focus {
         Focus::Players => {

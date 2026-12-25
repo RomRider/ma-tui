@@ -185,7 +185,7 @@ playback.
 | + / - | Volume up/down (the server chooses the step) |
 | Left / Right | Seek backward/forward 10 seconds |
 | ( / ) | Previous / next chapter of the playing audiobook or episode; ( restarts the current chapter after its first few seconds |
-| / | Search; Enter submits, Esc cancels |
+| / | Search, starting from the last one; Enter submits, Ctrl-U clears the text, Esc cancels |
 | b / F3 | Open music browser |
 | Enter in music/search | Open a collection/folder, or open a playable item's menu (see `track_action`) |
 | P in music/search | Open the full playback menu for the highlighted item |
