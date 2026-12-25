@@ -194,7 +194,7 @@ impl App {
             .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         if self.narrowing {
             match key.code {
-                KeyCode::Enter | KeyCode::F(5) => self.narrowing = false,
+                KeyCode::Enter => self.narrowing = false,
                 KeyCode::Esc => self.clear_filter(),
                 KeyCode::Backspace => {
                     self.filter_mut().pop();
@@ -224,7 +224,7 @@ impl App {
             self.settle();
             return Some(Action::None);
         }
-        if key.code == KeyCode::F(5)
+        if (key.code == KeyCode::Char('t') && plain)
             || (matches!(key.code, KeyCode::Char('f' | 'F'))
                 && key.modifiers.contains(KeyModifiers::CONTROL))
         {

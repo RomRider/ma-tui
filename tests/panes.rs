@@ -408,7 +408,7 @@ fn a_filter_narrows_the_open_page_without_changing_what_acts_on_it() {
     open(&mut app, items);
     app.focus = Focus::Music;
     screen(&mut app, 120, 30);
-    press(&mut app, KeyCode::F(5));
+    press(&mut app, KeyCode::Char('t'));
     typed(&mut app, "deja");
     let rows = screen(&mut app, 120, 30);
     let text = rows.concat();
@@ -467,7 +467,7 @@ fn a_filtered_queue_removes_the_item_shown_and_nothing_where_none_is() {
         })
         .collect();
     app.focus = Focus::Queue;
-    press(&mut app, KeyCode::F(5));
+    press(&mut app, KeyCode::Char('t'));
     app.paste("bjork title");
     press(&mut app, KeyCode::Enter);
     let rows = screen(&mut app, 120, 30);
@@ -489,7 +489,7 @@ fn a_filtered_queue_removes_the_item_shown_and_nothing_where_none_is() {
     assert_eq!(app.queue[app.queue_cursor].id, "id27");
 
     // Nothing left to act on: the hidden row under the cursor is safe.
-    press(&mut app, KeyCode::F(5));
+    press(&mut app, KeyCode::Char('t'));
     typed(&mut app, "zzz");
     press(&mut app, KeyCode::Enter);
     row(&screen(&mut app, 120, 30), "Nothing matches the filter");
@@ -525,7 +525,7 @@ fn a_filter_of_the_results_leaves_out_kinds_without_a_match() {
         result("album", "Dark blue"),
     ];
     (app.focus, app.content) = (Focus::Search, Focus::Search);
-    press(&mut app, KeyCode::F(5));
+    press(&mut app, KeyCode::Char('t'));
     typed(&mut app, "blue");
     let text = screen(&mut app, 120, 30).concat();
     assert!(text.contains("Tracks · 1 of 2") && text.contains("Albums · 1 of 1"));
@@ -535,7 +535,7 @@ fn a_filter_of_the_results_leaves_out_kinds_without_a_match() {
     assert!(app.search_cursor == 3 && !app.narrowing);
     press(&mut app, KeyCode::BackTab);
     assert_eq!(app.search_cursor, 1);
-    press(&mut app, KeyCode::F(5));
+    press(&mut app, KeyCode::Char('t'));
     typed(&mut app, "x");
     row(&screen(&mut app, 120, 30), "Nothing matches the filter");
     press(&mut app, KeyCode::Esc);
@@ -549,7 +549,7 @@ fn a_filter_is_drawn_at_every_size() {
         open(&mut app, (0..9).map(track).collect());
         for focus in [Focus::Music, Focus::Queue] {
             app.focus = focus;
-            press(&mut app, KeyCode::F(5));
+            press(&mut app, KeyCode::Char('t'));
             typed(
                 &mut app,
                 "a long filter that is wider than most of the panes ééé 世界",

@@ -19,7 +19,7 @@ const KEYS: [(&str, Keys); 5] = [
             ("F2", "Settings"),
             ("F3  b", "Library"),
             ("F4", "Queue"),
-            ("F5  Ctrl-F", "Filter the list"),
+            ("t  Ctrl-F", "Filter the list"),
             ("d", "Players"),
             ("v", "Show or hide the now playing panel"),
             ("/", "Search"),

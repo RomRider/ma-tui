@@ -620,7 +620,7 @@ fn music_filter_and_library_title_show_navigation_state() {
         "r reload",
         "[/] previous/next page",
         "o sort",
-        "Ctrl-F filter",
+        "t filter",
         "</> previous/next",
         "? help",
     ] {

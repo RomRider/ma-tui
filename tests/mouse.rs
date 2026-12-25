@@ -664,7 +664,7 @@ fn a_track_leads_to_its_album_and_artists_from_every_menu() {
 fn the_filter_label_starts_and_clears_a_filter_and_clicks_hit_what_is_shown() {
     let mut app = app(Layout::Panes);
     app.focus = Focus::Queue;
-    send(&mut app, "F5 Filter", CLICK);
+    send(&mut app, "t Filter", CLICK);
     assert!(app.narrowing);
     app.paste("1");
     let all = app.queue.len();
@@ -696,7 +696,7 @@ fn the_filter_label_starts_and_clears_a_filter_and_clicks_hit_what_is_shown() {
     app.music
         .apply(generation, Ok((vec![Media::parse(&row, "track")], None)));
     app.focus = Focus::Music;
-    send(&mut app, "F5 Filter", CLICK);
+    send(&mut app, "t Filter", CLICK);
     assert!(app.music.filtering && !app.narrowing);
     app.music.filtering = false;
     let _ = app.music.replace(target(Some("one")));

@@ -462,7 +462,7 @@ fn filter_label(frame: &mut Frame, app: &App, area: Rect, pane: Pane, focused: b
     } else if searched {
         " Filter ✕ ".into()
     } else {
-        " F5 Filter ".into()
+        " t Filter ".into()
     };
     let width = ui::columns(&label);
     if !typing && filter.is_empty() && free < width + 1 {
