@@ -942,9 +942,7 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
             }
             app.menu = None;
             if let Action::Open(link) = action {
-                app.focus = crate::ui::Focus::Music;
-                app.content = crate::ui::Focus::Music;
-                return app.music.follow_link(link);
+                return app.open_page(|music| music.follow_link(link));
             }
             app.music.edit_sent(&action);
             // The pane opens at once; the read fills it in.

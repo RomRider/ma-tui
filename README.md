@@ -146,7 +146,8 @@ The mouse works in both layouts. A click selects a row and a click on the select
 row does what Enter does, except that a track or anything else that plays needs a
 double-click; in the `panes` sidebar one click is enough. The wheel
 moves through the list under the pointer, and changes the volume over the player.
-In the `panes` layout, **‹ Back** in a pane's title leaves it, and the
+In the `panes` layout, **‹ Back** in a pane's title leaves it, to the
+search results if it was opened from them, and the
 **Queue** box shows the queue and hides it again. The player there has buttons too. Click the progress bar to seek, the play state to pause or resume, and right-click
 an item for its menu, in the queue too. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.

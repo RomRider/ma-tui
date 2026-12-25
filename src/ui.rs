@@ -346,6 +346,33 @@ impl App {
         self.spectrum.is_some() && self.spectrum_style != crate::config::Spectrum::Off
     }
 
+    /// Show the page that `open` opens. Going back from it leads to the search
+    /// results if those are what it covers.
+    pub(crate) fn open_page(
+        &mut self,
+        open: impl FnOnce(&mut crate::music::Browser) -> Action,
+    ) -> Action {
+        let from_results = self.content == Focus::Search;
+        if from_results {
+            self.music.close_results();
+        }
+        let action = open(&mut self.music);
+        self.music.page.from_results = from_results;
+        self.focus = Focus::Music;
+        self.content = Focus::Music;
+        action
+    }
+
+    /// Go back one page.
+    pub(crate) fn leave_page(&mut self) {
+        let to_results = self.music.page.from_results;
+        self.music.back();
+        if to_results {
+            self.focus = Focus::Search;
+            self.content = Focus::Search;
+        }
+    }
+
     /// The panes Tab goes through, in order.
     fn stops(&self) -> Vec<Focus> {
         if self.layout == crate::config::Layout::Classic {
@@ -557,9 +584,7 @@ impl App {
             if let Some(media) = media {
                 if key.code == KeyCode::Enter {
                     if let Some(target) = media.open.clone() {
-                        self.focus = Focus::Music;
-                        self.content = Focus::Music;
-                        return self.music.open(target, &media);
+                        return self.open_page(|music| music.open(target, &media));
                     }
                     return crate::music::activate(self, &media);
                 }
@@ -701,7 +726,7 @@ impl App {
                         self.focus = Focus::Music;
                         self.content = Focus::Music;
                     }
-                    Focus::Music if !self.music.history.is_empty() => self.music.back(),
+                    Focus::Music if !self.music.history.is_empty() => self.leave_page(),
                     Focus::Library | Focus::Players => self.focus = self.content,
                     _ => {}
                 }

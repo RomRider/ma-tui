@@ -325,7 +325,7 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action
         }
         Spot::Back => {
             show(app, Pane::Music);
-            app.music.back();
+            app.leave_page();
             Some(Action::None)
         }
         Spot::Browser => {
