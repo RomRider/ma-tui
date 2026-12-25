@@ -42,8 +42,8 @@ See [Known limitations](#known-limitations).
 
 **This fork:** download the Linux x86-64 archive and `SHA256SUMS` from
 [its latest release](https://github.com/RomRider/ma-tui/releases/latest), check it
-as below, unpack it and follow its `INSTALL.txt`. It needs glibc 2.36 or later, as
-in Debian 12, Ubuntu 24.04 or Fedora 37. Or
+as below, unpack it and follow its `INSTALL.txt`. It needs glibc 2.34 or later, as
+in Debian 12, Ubuntu 22.04 or Fedora 35. Or
 [build from source](#build-and-local-install).
 
 **The original MA-TUI**, without what the fork adds, also comes as packages.
