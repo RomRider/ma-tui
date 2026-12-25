@@ -19,7 +19,15 @@ original = termios.tcgetattr(slave)
 env = dict(os.environ, TERM="xterm-256color")
 env.pop("MA_TUI_TOKEN", None)
 env.pop("MATUI_TOKEN", None)
-proc = subprocess.Popen([sys.argv[1], "--demo"], stdin=slave, stdout=slave, stderr=slave, env=env)
+hangup = sys.argv[2:] == ["hangup"]
+
+def own_terminal():
+    """Make the PTY the controlling terminal, as a terminal window does."""
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+proc = subprocess.Popen([sys.argv[1], "--demo"], stdin=slave, stdout=slave, stderr=slave, env=env,
+                        preexec_fn=own_terminal if hangup else None)
 output = bytearray()
 screen = pyte.Screen(110, 30)
 stream = pyte.Stream(screen)
@@ -48,6 +56,15 @@ try:
     until(b"quiet night")
     os.write(master, b"\r")
     until(b"Demo search")
+    if hangup:
+        # Closing the window takes the terminal away, not just sends a signal.
+        os.close(slave)
+        os.close(master)
+        master = slave = None
+        # Not a panic, which would skip telling the server.
+        assert proc.wait(timeout=3) in (0, 1), f"exit={proc.returncode}"
+        print("PTY smoke passed: quits when its terminal closes")
+        sys.exit(0)
     if len(sys.argv) > 2 and sys.argv[2] == "sigterm":
         if app_id := os.environ.get("MA_TUI_TEST_FLATPAK_APP"):
             # flatpak run is a launcher; signal the actual sandboxed app.
@@ -86,5 +103,6 @@ finally:
     if proc.poll() is None:
         proc.kill()
         proc.wait()
-    os.close(master)
-    os.close(slave)
+    if master is not None:
+        os.close(master)
+        os.close(slave)
