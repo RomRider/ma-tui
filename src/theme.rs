@@ -1,5 +1,5 @@
 //! Read MA-TUI's own palette file or Omarchy's, without changing desktop settings or installing hooks.
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier, Style};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,7 +28,16 @@ impl Palette {
         let values: toml::Value = toml::from_str(text).ok()?;
         let color = |keys: &[&str]| {
             keys.iter().find_map(|key| {
-                let hex = values.get(key)?.as_str()?.trim_start_matches('#');
+                let value = values.get(key)?.as_str()?.trim();
+                // The terminal's own: see-through as a background, and its
+                // normal text colour as a foreground.
+                if ["", "default", "none", "transparent"]
+                    .iter()
+                    .any(|word| value.eq_ignore_ascii_case(word))
+                {
+                    return Some(Color::Reset);
+                }
+                let hex = value.trim_start_matches('#');
                 if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return None;
                 }
@@ -51,6 +60,33 @@ impl Palette {
             ])
             .unwrap_or(Color::DarkGray),
         })
+    }
+
+    /// Text on a bar of the accent colour. It is normally written in the
+    /// background colour, which cannot be done with a transparent one.
+    pub fn filled(&self) -> Style {
+        let style = Style::default().add_modifier(Modifier::BOLD);
+        let text = match (self.background, self.accent) {
+            (_, Color::Reset) => return style.add_modifier(Modifier::REVERSED),
+            (Color::Reset, Color::Rgb(r, g, b)) => {
+                let light = 299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b);
+                if light >= 128_000 {
+                    Color::Black
+                } else {
+                    Color::White
+                }
+            }
+            (background, _) => background,
+        };
+        style.fg(text).bg(self.accent)
+    }
+
+    /// The row of the cursor, where the accent does not mark it.
+    pub fn selected(&self) -> Style {
+        match self.selection {
+            Color::Reset => Style::default().add_modifier(Modifier::BOLD),
+            selection => Style::default().bg(selection),
+        }
     }
 }
 

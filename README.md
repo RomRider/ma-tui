@@ -317,7 +317,11 @@ light_foreground = "#565f89" # dim text and borders
 selection = "#292e42"        # selected row
 ```
 
-It wins over any Omarchy theme, and changes show at once. Without it,
+Any of them can be `"default"` instead (or `"transparent"`, `"none"` or `""`),
+which uses the terminal's own color: `background = "default"` lets the terminal's
+background show through, transparency and all.
+
+The file wins over any Omarchy theme, and changes show at once. Without it,
 MA-TUI rereads Omarchy's `colors.toml` every 500 ms, supporting both the current
 `~/.local/state/omarchy/current/theme/` layout and the older
 `~/.config/omarchy/current/theme/` one, and keeps the last valid palette while a

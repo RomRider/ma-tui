@@ -187,12 +187,9 @@ fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
 /// How the cursor row looks: filled in the focused pane, quiet elsewhere.
 fn cursor_style(palette: Palette, focused: bool) -> Style {
     if focused {
-        Style::default()
-            .fg(palette.background)
-            .bg(palette.accent)
-            .add_modifier(Modifier::BOLD)
+        palette.filled()
     } else {
-        Style::default().bg(palette.selection)
+        palette.selected()
     }
 }
 

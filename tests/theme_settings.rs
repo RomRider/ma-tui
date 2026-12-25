@@ -302,3 +302,68 @@ fn a_palette_of_our_own_wins_over_omarchy() {
     assert_eq!(accent(), ratatui::style::Color::Rgb(255, 0, 0));
     std::fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn any_color_can_be_left_to_the_terminal() {
+    let all = |value: &str| {
+        let keys = [
+            "background",
+            "foreground",
+            "accent",
+            "light_foreground",
+            "selection",
+        ];
+        keys.map(|key| format!("{key} = '{value}'\n")).concat()
+    };
+    for word in ["default", "Transparent", "none", ""] {
+        let palette = Palette::parse(&all(word)).unwrap();
+        for color in [
+            palette.background,
+            palette.foreground,
+            palette.accent,
+            palette.secondary,
+            palette.selection,
+        ] {
+            assert_eq!(color, Color::Reset);
+        }
+        // What the colours marked can still be told apart.
+        assert_ne!(palette.filled(), ratatui::style::Style::default());
+        assert_ne!(palette.selected(), ratatui::style::Style::default());
+    }
+    assert!(Palette::parse(&all("see-through")).is_none());
+
+    // Text on the accent stays readable without a background to write it in.
+    let on = |accent: &str| {
+        let text = format!("background='default'\nforeground='#ffffff'\naccent='{accent}'\n");
+        Palette::parse(&text).unwrap().filled().fg
+    };
+    assert_eq!(on("#aec6ff"), Some(Color::Black));
+    assert_eq!(on("#102060"), Some(Color::White));
+
+    // Nothing paints the background of the screen, and the cursor shows.
+    for layout in [
+        ma_tui::config::Layout::Classic,
+        ma_tui::config::Layout::Panes,
+    ] {
+        let mut app = App {
+            layout,
+            focus: ma_tui::ui::Focus::Music,
+            palette: Palette::parse(
+                "background='default'\nforeground='#ffffff'\naccent='#aec6ff'\nselection='#353535'\n",
+            )
+            .unwrap(),
+            ..Default::default()
+        };
+        let backend = ratatui::backend::TestBackend::new(120, 34);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| ma_tui::ui::draw(frame, &mut app))
+            .unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let marked = [Color::Rgb(0xae, 0xc6, 0xff), Color::Rgb(0x35, 0x35, 0x35)];
+        assert!(cells
+            .iter()
+            .all(|cell| cell.bg == Color::Reset || marked.contains(&cell.bg)));
+        assert!(cells.iter().any(|cell| marked.contains(&cell.bg)));
+    }
+}

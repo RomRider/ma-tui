@@ -413,7 +413,7 @@ impl Settings {
         let selected = self.field == field;
         let dim = Style::default().fg(palette.secondary);
         let base = if selected {
-            Style::default().bg(palette.selection)
+            palette.selected()
         } else {
             Style::default()
         };
@@ -573,7 +573,7 @@ impl Settings {
                 save,
                 Spot::Setting(SAVE),
                 if self.field == SAVE {
-                    strong.bg(palette.selection)
+                    strong.patch(palette.selected())
                 } else {
                     Style::default()
                 },
