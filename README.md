@@ -5,6 +5,25 @@ Browse music, manage queues, control network speakers, or play audio on the
 computer running MA-TUI. Built with Rust + Ratatui and embedded **sendspin-rs**;
 no companion player process is required.
 
+> This is RomRider's fork of [brdweb/ma-tui](https://github.com/brdweb/ma-tui),
+> where MA-TUI comes from. It adds, among other things:
+>
+> - A `panes` layout like spotatui's: a library sidebar, one line per item, search
+>   results by kind and the player at the bottom
+> - Mouse control everywhere
+> - Lyrics that follow the song, beside the table and in the player
+> - Sharp album art in kitty and Ghostty, and a now playing panel
+> - The source of the music, its quality and what the server converts it to
+> - Filters in every list, a settings window with everything in it, and your own
+>   theme colors, transparent ones included
+> - Fixes, such as music that started by itself and a process left behind by a
+>   closed terminal
+>
+> The new layout is not the default: choose **Panes** under **F2**, or set
+> `layout = "panes"`. The fork has no packages of its own yet, so
+> [build it from source](#build-and-local-install). Please do not report problems
+> with it to the original project.
+
 - Browse and search library and provider content; favourite items, add provider
   items to the library, and choose where to play them.
 - Control transport, volume, groups, sources and queues from the terminal, media
@@ -22,7 +41,12 @@ See [Known limitations](#known-limitations).
 
 ![MA-TUI showing the player, speaker list and music browser](docs/images/screenshot.png)
 
+*The original layout, `classic`.*
+
 ## Installation
+
+These packages are of the **original MA-TUI**, without what this fork adds. For the
+fork, [build from source](#build-and-local-install).
 
 Download the Flatpak bundle, Arch package or Linux x86-64 archive along with
 `SHA256SUMS` from the [latest release](https://github.com/brdweb/ma-tui/releases/latest),
@@ -349,7 +373,7 @@ Login persistence also needs `secret-tool` (`libsecret` / `libsecret-tools`) and
 running Secret Service.
 
 ```sh
-git clone https://github.com/brdweb/ma-tui.git
+git clone https://github.com/RomRider/ma-tui.git
 cd ma-tui
 cargo build --release --locked
 install -Dm755 target/release/ma-tui ~/.local/bin/ma-tui
