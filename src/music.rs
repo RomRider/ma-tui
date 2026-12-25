@@ -206,6 +206,44 @@ impl Order {
     }
 }
 
+/// What an item names besides itself and can be opened: the album and the
+/// artists of a track, the show of an episode.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub kind: &'static str,
+    pub title: String,
+    pub uri: String,
+    pub target: Target,
+}
+
+impl Link {
+    fn all(v: &Value) -> Vec<Self> {
+        let artists = v["artists"].as_array().into_iter().flatten();
+        [("album", &v["album"]), ("podcast", &v["podcast"])]
+            .into_iter()
+            .chain(artists.map(|artist| ("artist", artist)))
+            .filter_map(|(kind, v)| {
+                let value = |key: &str| v[key].as_str().filter(|value| !value.is_empty());
+                let (id, provider) = (value("item_id")?.into(), value("provider")?.into());
+                Some(Self {
+                    kind,
+                    title: clean(value("name")?),
+                    uri: value("uri").unwrap_or_default().into(),
+                    target: match kind {
+                        "album" => Target::Album { id, provider },
+                        "podcast" => Target::Podcast {
+                            id,
+                            provider,
+                            offset: 0,
+                        },
+                        _ => Target::Artist { id, provider },
+                    },
+                })
+            })
+            .collect()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Media {
     pub title: String,
@@ -235,6 +273,7 @@ pub struct Media {
     /// Whether the server lets this user change a playlist's tracks.
     pub editable: bool,
     pub open: Option<Target>,
+    pub links: Vec<Link>,
 }
 impl Media {
     pub fn folder(title: &str, target: Target) -> Self {
@@ -258,6 +297,7 @@ impl Media {
             position: None,
             editable: false,
             open: Some(target),
+            links: Vec::new(),
         }
     }
     pub fn parse(v: &Value, hint: &str) -> Self {
@@ -359,6 +399,7 @@ impl Media {
             position: v["position"].as_u64(),
             editable: kind == "playlist" && v["is_editable"] == true,
             open,
+            links: Link::all(v),
         }
     }
 
@@ -712,6 +753,11 @@ impl Browser {
         let action = self.navigate(target, media.title.clone());
         self.page.uri = media.uri.clone();
         self.page.editable = media.editable;
+        action
+    }
+    pub fn follow_link(&mut self, link: Link) -> Action {
+        let action = self.navigate(link.target, link.title);
+        self.page.uri = link.uri;
         action
     }
     pub fn navigate(&mut self, target: Target, title: String) -> Action {
@@ -1196,6 +1242,7 @@ pub fn choose(app: &mut App, media: &Media) -> Action {
             });
         }
     }
+    entries.extend(link_entries(app, media));
     entries.extend(library_entries(media));
     if app.focus == Focus::Music {
         entries.extend(crate::playlists::entries(app, media));
@@ -1253,10 +1300,50 @@ pub fn choose_queued(app: &mut App) -> Action {
                 action: Action::StartRadio(media.uri.clone()),
             });
         }
+        entries.extend(link_entries(app, media));
         entries.extend(library_entries(media));
         entries.extend(about_entries(media));
     }
     open_menu(app, &item.title, entries)
+}
+
+/// The menu of what is playing. The player has buttons for the rest.
+pub fn choose_playing(app: &mut App) -> Action {
+    let Some(media) = playing(app) else {
+        return Action::None;
+    };
+    let mut entries = link_entries(app, &media);
+    entries.extend(library_entries(&media));
+    entries.extend(about_entries(&media));
+    if entries.is_empty() {
+        return Action::None;
+    }
+    open_menu(app, &media.title, entries)
+}
+
+fn playing(app: &App) -> Option<Media> {
+    let item = &app.queue_details["current_item"]["media_item"];
+    item.is_object().then(|| Media::parse(item, "track"))
+}
+
+/// The same for the controls of the player.
+pub(crate) fn playing_links(app: &App) -> Vec<crate::controls::Entry> {
+    playing(app).map_or_else(Vec::new, |media| link_entries(app, &media))
+}
+
+/// Where an item leads besides itself, without the page that is already open.
+fn link_entries(app: &App, media: &Media) -> Vec<crate::controls::Entry> {
+    let here = (app.focus == Focus::Music).then_some(&app.music.page.target);
+    media
+        .links
+        .iter()
+        .filter(|link| Some(&link.target) != here)
+        .map(|link| crate::controls::Entry {
+            section: crate::controls::GO_TO,
+            label: format!("Go to {}: {}", link.kind, link.title),
+            action: Action::Open(link.clone()),
+        })
+        .collect()
 }
 
 /// What can be done with an item in the library.

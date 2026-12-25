@@ -169,7 +169,8 @@ playlist. Its Library section adds or removes favourites, adds a provider item t
 the library, and opens **Add to playlist…** for editable playlists. Press **P** on
 an item to open its full playback menu, including album, playlist and podcast
 operations or marking an episode or audiobook played. A track's menu also opens
-its **Lyrics**. Browsing does not start
+its **Lyrics**, and **Go to** its album or one of its artists. The playing item has
+the same entries under **?**, or with a right click on the player. Browsing does not start
 playback.
 
 | Key | Action |

@@ -30,6 +30,9 @@ pub enum Action {
         generation: u64,
         target: crate::music::Target,
     },
+    /// Open something an item names, such as its album. The interface turns it
+    /// into a `Browse`, so it never reaches the server as it is.
+    Open(crate::music::Link),
     Toggle,
     Next,
     Previous,
@@ -166,6 +169,7 @@ impl Action {
                 | Action::LoadDetails { .. }
                 | Action::LoadTranscript { .. }
                 | Action::LoadLyrics { .. }
+                | Action::Open(_)
         )
     }
 }
