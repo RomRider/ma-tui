@@ -80,6 +80,51 @@ impl AlbumArt {
     }
 }
 
+/// What the library starts with, in its order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryEntry {
+    ContinueListening,
+    UnplayedPodcasts,
+    RecentlyAdded,
+    RecentlyPlayed,
+    Playlists,
+    Albums,
+    Artists,
+    Tracks,
+    Radio,
+    Podcasts,
+    Audiobooks,
+    FavoriteTracks,
+    FavoriteAlbums,
+    FavoriteArtists,
+    FavoritePlaylists,
+    FavoriteRadio,
+    MusicProviders,
+}
+
+impl LibraryEntry {
+    pub const ALL: [Self; 17] = [
+        Self::ContinueListening,
+        Self::UnplayedPodcasts,
+        Self::RecentlyAdded,
+        Self::RecentlyPlayed,
+        Self::Playlists,
+        Self::Albums,
+        Self::Artists,
+        Self::Tracks,
+        Self::Radio,
+        Self::Podcasts,
+        Self::Audiobooks,
+        Self::FavoriteTracks,
+        Self::FavoriteAlbums,
+        Self::FavoriteArtists,
+        Self::FavoritePlaylists,
+        Self::FavoriteRadio,
+        Self::MusicProviders,
+    ];
+}
+
 /// Non-secret settings. Access tokens are read separately from MA_TUI_TOKEN.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -108,6 +153,8 @@ pub struct Config {
     /// Take clicks and the wheel. Selecting text then needs Shift held.
     pub mouse: bool,
     pub track_action: TrackAction,
+    /// Entries the library leaves out.
+    pub library_hidden: Vec<LibraryEntry>,
     /// Expose playback to desktop media keys and bars over D-Bus.
     pub mpris: bool,
     /// Show a desktop notification when the playing track changes.
@@ -133,6 +180,7 @@ impl Default for Config {
             confirm_quit: false,
             mouse: true,
             track_action: TrackAction::default(),
+            library_hidden: Vec::new(),
             mpris: true,
             notifications: false,
         }

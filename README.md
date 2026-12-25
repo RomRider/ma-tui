@@ -166,6 +166,10 @@ it, `"play_from_here"` also queues what follows it in an album or playlist,
 `"play_next"` puts it after the current item and `"add_to_queue"` at the end.
 **P** and a right-click always open the menu.
 
+`library_hidden` leaves entries out of the library, for example
+`["audiobooks", "favorite_radio"]`. **F2** lists them all under **Shown in the
+library**.
+
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently
 played**, favorite tracks, albums, artists, playlists and radio, then the
