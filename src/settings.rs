@@ -16,7 +16,7 @@ use ratatui::{
 };
 use std::path::Path;
 
-/// The fields, in the order Tab visits them.
+/// The fields, in the order the arrows visit them.
 pub const SERVER: usize = 0;
 pub const USERNAME: usize = 1;
 pub const PASSWORD: usize = 2;
@@ -236,8 +236,10 @@ impl Settings {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Char('s') if control => return self.save(),
-            KeyCode::Tab | KeyCode::Down => self.field = (self.field + 1) % FIELDS,
-            KeyCode::BackTab | KeyCode::Up => self.field = (self.field + FIELDS - 1) % FIELDS,
+            KeyCode::Down => self.field = (self.field + 1) % FIELDS,
+            KeyCode::Up => self.field = (self.field + FIELDS - 1) % FIELDS,
+            KeyCode::Tab => self.next_box(true),
+            KeyCode::BackTab => self.next_box(false),
             KeyCode::Enter if self.field == SAVE => return self.save(),
             KeyCode::Char(' ') | KeyCode::Enter | KeyCode::Right if self.step(true) => {}
             KeyCode::Left if self.step(false) => {}
@@ -259,6 +261,21 @@ impl Settings {
             }
         }
         Action::None
+    }
+
+    /// Go to the first field of the next box or the one before. The button
+    /// counts as the last.
+    fn next_box(&mut self, forward: bool) {
+        let starts = BOXES.map(|(_, fields)| fields.start);
+        let at = starts.iter().rposition(|start| *start <= self.field);
+        let at = if self.field == SAVE {
+            starts.len()
+        } else {
+            at.unwrap_or(0)
+        };
+        let count = starts.len() + 1;
+        let to = (at + if forward { 1 } else { count - 1 }) % count;
+        self.field = starts.get(to).copied().unwrap_or(SAVE);
     }
 
     fn save(&mut self) -> Action {
@@ -578,9 +595,9 @@ impl Settings {
             },
         );
         let hint = match self.field {
-            SERVER..=NAME => "Tab next · Ctrl-U clear · Ctrl-S save · Esc cancel",
-            SAVE => "Enter save · Tab next · Esc cancel",
-            _ => "←/→ change · Tab next · Ctrl-S save · Esc cancel",
+            SERVER..=NAME => "↑/↓ move · Tab next panel · Ctrl-U clear · Ctrl-S save · Esc cancel",
+            SAVE => "Enter save · Tab next panel · Esc cancel",
+            _ => "↑/↓ move · ←/→ change · Tab next panel · Ctrl-S save · Esc cancel",
         };
         frame.render_widget(Paragraph::new(format!(" {hint}")).style(dim), keys);
     }

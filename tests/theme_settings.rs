@@ -193,7 +193,7 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
         ] {
             let shown = screen(&mut app, width, height).join("\n");
             assert!(shown.contains(label), "{label} {width}x{height}\n{shown}");
-            app.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         }
         assert_eq!(app.settings.as_ref().unwrap().field, 0);
     }
@@ -251,4 +251,30 @@ fn choices_change_with_the_arrows_and_the_mouse() {
     app.settings.as_mut().unwrap().busy = true;
     assert!(send(&mut app, "[ Save ]", "Save", click).is_none());
     assert!(send(&mut app, "[ Cancel ]", "Cancel", click) == Some(Action::CloseSettings));
+}
+
+#[test]
+fn tab_goes_from_panel_to_panel_and_the_arrows_from_field_to_field() {
+    use ma_tui::settings::{ARRANGEMENT, NAME, PASSWORD, SAVE, SERVER, TRACK, USERNAME, VOLUME};
+    let mut app = with_login();
+    let mut press = |code| {
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        app.settings.as_ref().unwrap().field
+    };
+    for expected in [NAME, TRACK, ARRANGEMENT, SAVE, SERVER] {
+        assert_eq!(press(KeyCode::Tab), expected);
+    }
+    for expected in [SAVE, ARRANGEMENT, TRACK, NAME, SERVER] {
+        assert_eq!(press(KeyCode::BackTab), expected);
+    }
+    assert_eq!(press(KeyCode::Down), USERNAME);
+    assert_eq!(press(KeyCode::Down), PASSWORD);
+    // From the middle of one it leads to the start of the next or the last.
+    assert_eq!(press(KeyCode::Tab), NAME);
+    assert_eq!(press(KeyCode::Up), NAME - 1);
+    assert_eq!(press(KeyCode::BackTab), SAVE);
+    assert_eq!(press(KeyCode::BackTab), ARRANGEMENT);
+    assert_eq!(press(KeyCode::BackTab), TRACK);
+    assert_eq!(press(KeyCode::Up), VOLUME);
+    assert_eq!(press(KeyCode::Tab), TRACK);
 }
