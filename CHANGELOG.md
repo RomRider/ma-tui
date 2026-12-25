@@ -1,5 +1,85 @@
 # Changelog
 
+## [2.0.0](https://github.com/RomRider/ma-tui/compare/v1.3.0...v2.0.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* `layout` in the config file is ignored.
+
+### Features
+
+* add a key_hints setting for a one-line status bar ([4e6e08f](https://github.com/RomRider/ma-tui/commit/4e6e08f547daf76194746a50360d8df4be714977))
+* add a now playing panel to the panes layout ([f902bdb](https://github.com/RomRider/ma-tui/commit/f902bdb172209a7c7460d28aa85736dc56fb5f5d))
+* add a panes layout with one line per item ([b085cbf](https://github.com/RomRider/ma-tui/commit/b085cbfdc629c853c2ef6af1d4e2825d10b050bb))
+* add a queue box to the panes layout ([0bfec09](https://github.com/RomRider/ma-tui/commit/0bfec09b27b56f3b4d81a5cdd5bccfc63d122308))
+* add buttons to the player of the panes layout ([0d1d13d](https://github.com/RomRider/ma-tui/commit/0d1d13d8b346638baaffa18eaf7bf3e2970e3e69))
+* add mouse support ([43078bf](https://github.com/RomRider/ma-tui/commit/43078bf5793b2f45379435480cd58c2495af48b3))
+* allow turning the spectrum off ([18cc1b4](https://github.com/RomRider/ma-tui/commit/18cc1b48687b52a3f3af955b1bc5aae2e96e87b1))
+* ask before quitting ([241d352](https://github.com/RomRider/ma-tui/commit/241d35291c52371d734b76065e251e6eb4c060a9))
+* choose the format streamed to this computer ([74db724](https://github.com/RomRider/ma-tui/commit/74db72414b4e028f1a6e8ede7d0cc9f4ccc55e0c))
+* choose what Enter and a double-click do with a track ([4dc62e9](https://github.com/RomRider/ma-tui/commit/4dc62e93a7a35df4bdd859c1aedefd36c2857275))
+* clear routine notices after a few seconds ([9f3e5c8](https://github.com/RomRider/ma-tui/commit/9f3e5c89a6a7bfd50422ea93d2496bb7945d25c8))
+* draw album art with the kitty graphics protocol ([51de7ea](https://github.com/RomRider/ma-tui/commit/51de7ea784695d03460af2f42fc900223675e705))
+* draw the seek bar in braille ([73c1467](https://github.com/RomRider/ma-tui/commit/73c1467618981c7e458121180a617ffa4e699cdd))
+* filter open pages, the queue and search results ([7cc460c](https://github.com/RomRider/ma-tui/commit/7cc460cbe06003a5a3fe9def19619f3fac14e96f))
+* filter with t instead of F5 ([35c3017](https://github.com/RomRider/ma-tui/commit/35c301777c0094823a3f54631256de0add4a599e))
+* follow the lyrics in the now playing panel ([5448216](https://github.com/RomRider/ma-tui/commit/5448216ce572de82dc7315ca0af3fbbdaf88983e))
+* go back with the mouse in the panes layout ([60743a2](https://github.com/RomRider/ma-tui/commit/60743a29d0aa767f3837099a33c9538e7451f4a0))
+* go to an item's album and artists ([67d9995](https://github.com/RomRider/ma-tui/commit/67d999519a4e7294ed377d55b47d74914fb97a57))
+* go to the players with d ([5cc34c5](https://github.com/RomRider/ma-tui/commit/5cc34c57c1c558dcd2e081a4498a0546d599c129))
+* keep playing while the settings are open ([71e777c](https://github.com/RomRider/ma-tui/commit/71e777c3d1e444377fd9b39ef9cb73a75e3ddb5e))
+* keep the text of the last search ([a6c5669](https://github.com/RomRider/ma-tui/commit/a6c5669ba70052980ebe1827c14ebc2c5e2208f6))
+* let library entries be hidden ([7628306](https://github.com/RomRider/ma-tui/commit/762830681ed315a6822464e839b3fcf684e04a09))
+* let theme colors be transparent ([feb2329](https://github.com/RomRider/ma-tui/commit/feb232909e150463baf59b688d12075f5a966c25))
+* list the albums an artist appears on ([8daae46](https://github.com/RomRider/ma-tui/commit/8daae469304d5695195f368c2c483e27d2b20098))
+* list the keys under ? and move the controls to F6 ([1fe2b0a](https://github.com/RomRider/ma-tui/commit/1fe2b0a8721946f63d564cb9a3fa9274c1f250a7))
+* mark lyrics a little early, by an adjustable time ([158bc1e](https://github.com/RomRider/ma-tui/commit/158bc1ea3d7be43a477f355971d874aa66e57dc0))
+* name every music provider ([b51c39a](https://github.com/RomRider/ma-tui/commit/b51c39aad50200a07c67cf7c47828bd422bc7cf4))
+* name the source in the border of the player ([3b97823](https://github.com/RomRider/ma-tui/commit/3b9782354633dd286efff32857b098333f4129c5))
+* only report commands whose result is not in view ([17ef7c7](https://github.com/RomRider/ma-tui/commit/17ef7c714b267b7267b329a50b75b684d1046712))
+* open a menu for a queue item with P or a right-click ([a60c76a](https://github.com/RomRider/ma-tui/commit/a60c76a99e964da106b5971b4b464c8da1e9187c))
+* open the playback controls with M instead of F6 ([2f34fe0](https://github.com/RomRider/ma-tui/commit/2f34fe0868fd9e7fe11d9147d3f2287406d40f11))
+* play from a double-clicked line of the lyrics ([e864853](https://github.com/RomRider/ma-tui/commit/e8648539506af3530341c99dd28513e792e78082))
+* read a theme file of MA-TUI's own ([5da319a](https://github.com/RomRider/ma-tui/commit/5da319a308901f71ad32f402e902577aecf46865))
+* rebuild the settings screen with every setting and mouse support ([4beca78](https://github.com/RomRider/ma-tui/commit/4beca78dda8aefb5fe0acc2eb61eabf9ff37cfb1))
+* remove the classic layout ([d9adcf9](https://github.com/RomRider/ma-tui/commit/d9adcf98e65bcac343d4b30c2669ba9a6f1b6b3a))
+* say that a search runs, found nothing or failed ([50149c6](https://github.com/RomRider/ma-tui/commit/50149c669493dcde491e0559f731bc47b8220416))
+* show artists in the queue beside the table ([6e2c577](https://github.com/RomRider/ma-tui/commit/6e2c577200afcac7ff52d5b156ca7e17b0efcd21))
+* show how the server converts the playing file ([6dc35d3](https://github.com/RomRider/ma-tui/commit/6dc35d3c31d614186504929a1ff21074cc6a5128))
+* show lost connections and remember the volume ([387d46a](https://github.com/RomRider/ma-tui/commit/387d46a8773129d2dc29937fb04b95474957dd53))
+* show search results in a panel for each kind ([33db170](https://github.com/RomRider/ma-tui/commit/33db1704610e7a314cccf1f3c4b6ee696b5f1e39))
+* show the line being sung in the player ([37d69ac](https://github.com/RomRider/ma-tui/commit/37d69acf48d6453777abac5d56e2ab901a97622a))
+* show the quality of the playing file in the panes layout ([97800a2](https://github.com/RomRider/ma-tui/commit/97800a2ea9c5b15d7cde886cdd6bf58485950df0))
+* show which provider music comes from ([735487d](https://github.com/RomRider/ma-tui/commit/735487dad038f281d7467cbb4d37a7742ab576c5))
+* sort the players ([eeddb04](https://github.com/RomRider/ma-tui/commit/eeddb041a57cff041d9d1422603fe6b7f7bd69aa))
+* switch settings panels with Tab ([1e56bfe](https://github.com/RomRider/ma-tui/commit/1e56bfe40eca7b0e4d37f6c4bd5b110a58a3c018))
+* take over as the speaker when the other copy quits ([4475346](https://github.com/RomRider/ma-tui/commit/447534678b57455e7beaffd2bbcf9b863ca5eaa5))
+
+
+### Bug Fixes
+
+* count the position from when the server measured it ([5309066](https://github.com/RomRider/ma-tui/commit/530906632346b3ba84c807c84fde37609cd3e329))
+* drop a queue error once the queue is there ([6fd0491](https://github.com/RomRider/ma-tui/commit/6fd049166773989207f474ebaccbca6724bfec9c))
+* go back to the search results from what they opened ([42ca123](https://github.com/RomRider/ma-tui/commit/42ca123c05aa0eef812b8a8de9b4a8e401462473))
+* keep the lyrics in place until the next track is known ([f386e0f](https://github.com/RomRider/ma-tui/commit/f386e0f2990d96ce044b6e4cf141ec89110df4e9))
+* keep the marked line of the lyrics steady ([0c74099](https://github.com/RomRider/ma-tui/commit/0c7409993c51f52b2475ffd2ff003a662b4f28a0))
+* keep the media controls with the speaker ([098a14a](https://github.com/RomRider/ma-tui/commit/098a14ab5782f245c3d720b06fd5928d4e716d1b))
+* keep the player steady while another one loads ([499a54b](https://github.com/RomRider/ma-tui/commit/499a54b6da689ab6ac5b1c22c23aea3c7da783b4))
+* keep the screen in place when a player is chosen ([1add2bd](https://github.com/RomRider/ma-tui/commit/1add2bd58cd0ad8fb523c8ceaa5e44ec45e40e59))
+* let only one running copy be the speaker ([1462d74](https://github.com/RomRider/ma-tui/commit/1462d742403c5ffc9d8e0ec86567c4fb3e6fbf8d))
+* let Tab reach the library beside an open page ([e450928](https://github.com/RomRider/ma-tui/commit/e4509286aedadf7835e070ca00eeea7ce20ce901))
+* look for the lyrics of library tracks online ([6349c3c](https://github.com/RomRider/ma-tui/commit/6349c3c84e1db03c7d7698abef9b25c5d8ece7d4))
+* quit when the terminal closes instead of spinning ([80cb29a](https://github.com/RomRider/ma-tui/commit/80cb29a99306e81d23cf28c94d3284357c57aff8))
+* say goodbye to the server when quitting ([9655b95](https://github.com/RomRider/ma-tui/commit/9655b95bf28c7cb2bdf54cccc690f52291d81eed))
+* seek from the lyrics without jumping about ([ed95cd8](https://github.com/RomRider/ma-tui/commit/ed95cd8e1e4a7059a826f0a5782c37668bca1539))
+* send the current Sendspin message names to Music Assistant 2.11 ([aaeb469](https://github.com/RomRider/ma-tui/commit/aaeb469f73192b58e0bc59dbde477b3c17e37f7d))
+
+
+### Continuous Integration
+
+* build and publish releases of the fork ([6804230](https://github.com/RomRider/ma-tui/commit/6804230b4f037d8b5d8efc0596088761c00acf64))
+
 ## 1.3.0 — 2026-12-22
 
 ### Music
