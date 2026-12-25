@@ -997,10 +997,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     app.mouse.add(area, Spot::Player);
     let palette = app.palette;
     let dim = Style::default().fg(palette.secondary);
-    let player = app
-        .players
-        .iter()
-        .find(|p| Some(&p.id) == app.selected_id.as_ref());
+    let player = app.shown_player();
     let state = player.map_or("", |p| p.state.as_str()).to_owned();
     let mut title = match player {
         Some(p) if !p.available => format!("{} (unavailable)", p.name),
@@ -1045,7 +1042,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         title.push_str(&format!(" | {sleep}"));
     }
     let mut inner = pane(frame, area, palette, &title, false);
-    let quality = crate::presentation::quality(&app.queue_details, app.selected_id.as_deref());
+    let quality = crate::presentation::quality(&app.queue_details, player.map(|p| p.id.as_str()));
     // In the border, where no long title or message takes its place. As much of
     // it as fits there.
     let quality = (1..=quality.len())

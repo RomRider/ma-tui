@@ -892,6 +892,8 @@ fn choosing_a_player_leaves_the_rest_of_the_screen_alone() {
     let choose = |app: &mut App, name: &str| {
         let action = send(app, name, CLICK);
         assert!(matches!(action, Some(Action::Select(_))));
+        // As when the server has answered, until when the old queue is shown.
+        app.leaving = None;
         app.queue = vec![TrackView {
             title: "Its queue".into(),
             ..Default::default()

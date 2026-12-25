@@ -123,11 +123,7 @@ fn info(app: &App, width: usize) -> (Vec<Line<'static>>, bool) {
         Some(disc @ 2..) => format!("{track} (disc {disc})"),
         _ => track.to_string(),
     });
-    let device = app
-        .players
-        .iter()
-        .find(|player| Some(&player.id) == app.selected_id.as_ref())
-        .map(|player| player.name.clone());
+    let device = app.shown_player().map(|player| player.name.clone());
     for (label, value) in [
         ("Album", Some(media.album)),
         ("Year", year),

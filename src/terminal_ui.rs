@@ -132,6 +132,7 @@ pub fn run(
         let second = app.elapsed as u64;
         app.advance(std::time::Instant::now());
         dirty |= app.expire_notice(std::time::Instant::now());
+        dirty |= app.expire_leaving(std::time::Instant::now());
         dirty |= app.elapsed as u64 != second;
         // Only a whole second of this changes what is shown, too.
         let unix = std::time::SystemTime::now()

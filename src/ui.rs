@@ -436,10 +436,7 @@ impl App {
     /// Why the visualizer has no samples, in terms of the selected speaker.
     /// A remote speaker's audio never reaches this machine.
     fn silence(&self) -> String {
-        let selected = self
-            .players
-            .iter()
-            .find(|p| Some(&p.id) == self.selected_id.as_ref());
+        let selected = self.shown_player();
         let local = selected
             .zip(self.local_endpoint.as_deref())
             .is_some_and(|(p, endpoint)| crate::presentation::matches_endpoint(p, endpoint));
@@ -463,6 +460,64 @@ impl App {
         if !error.is_empty() && self.status == error {
             self.status.clear();
         }
+    }
+
+    /// Keep showing the current queue until the next player's arrives, rather
+    /// than an empty player for the moment that takes.
+    fn leave_queue(&mut self, now: std::time::Instant) {
+        // On the way through several players there is still the first to show.
+        let mut leaving = self.leaving.take().unwrap_or_else(|| Leaving {
+            player: self.selected_id.clone(),
+            queue: self.queue.clone(),
+            queue_filter: self.queue_filter.clone(),
+            queue_id: self.queue_id.clone(),
+            queue_details: self.queue_details.clone(),
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            elapsed: self.elapsed,
+            duration: self.duration,
+            since: now,
+        });
+        leaving.since = now;
+        self.leaving = leaving.player.is_some().then_some(leaving);
+    }
+
+    /// Stop showing the player before when the new one takes long, as it would
+    /// pass for the new one. Returns whether that changed anything.
+    pub fn expire_leaving(&mut self, now: std::time::Instant) -> bool {
+        const BRIEF: std::time::Duration = std::time::Duration::from_secs(1);
+        let expired = self
+            .leaving
+            .as_ref()
+            .is_some_and(|old| now.saturating_duration_since(old.since) >= BRIEF);
+        if expired {
+            self.leaving = None;
+        }
+        expired
+    }
+
+    /// Exchange what is shown with what the player before showed.
+    fn swap_leaving(&mut self) {
+        use std::mem::swap;
+        if let Some(old) = &mut self.leaving {
+            swap(&mut old.queue, &mut self.queue);
+            swap(&mut old.queue_filter, &mut self.queue_filter);
+            swap(&mut old.queue_id, &mut self.queue_id);
+            swap(&mut old.queue_details, &mut self.queue_details);
+            swap(&mut old.title, &mut self.title);
+            swap(&mut old.artist, &mut self.artist);
+            swap(&mut old.elapsed, &mut self.elapsed);
+            swap(&mut old.duration, &mut self.duration);
+        }
+    }
+
+    /// The player that what is drawn belongs to.
+    pub(crate) fn shown_player(&self) -> Option<&PlayerView> {
+        let id = match &self.leaving {
+            Some(old) => old.player.as_ref(),
+            None => self.selected_id.as_ref(),
+        };
+        self.players.iter().find(|p| Some(&p.id) == id)
     }
 
     /// Take the state of the local speaker. A connection that is back at once is
@@ -817,6 +872,7 @@ impl App {
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
                     let id = p.id.clone();
+                    self.leave_queue(std::time::Instant::now());
                     self.selected_id = Some(id.clone());
                     self.queue.clear();
                     self.queue_filter.clear();
@@ -1057,6 +1113,8 @@ pub struct App {
     /// Search marks use media URIs, separate from the Music browser's page marks.
     pub search_selection: HashSet<String>,
     pub selected_id: Option<String>,
+    /// What the player before showed, until the new one's queue is there.
+    pub leaving: Option<Leaving>,
     pub title: String,
     pub artist: String,
     pub elapsed: f64,
@@ -1170,6 +1228,7 @@ impl Default for App {
             search: Search::Idle,
             search_selection: HashSet::new(),
             selected_id: None,
+            leaving: None,
             title: "No player selected".into(),
             artist: "Select a player and press Enter".into(),
             elapsed: 0.0,
@@ -1221,7 +1280,29 @@ impl Default for App {
     }
 }
 
+/// What the player before showed.
+pub struct Leaving {
+    player: Option<String>,
+    queue: Vec<TrackView>,
+    queue_filter: String,
+    queue_id: String,
+    queue_details: serde_json::Value,
+    title: String,
+    artist: String,
+    elapsed: f64,
+    duration: f64,
+    since: std::time::Instant,
+}
+
 pub fn draw(frame: &mut Frame, app: &mut App) {
+    // Only the drawing sees it. Keys and clicks work on the new player's queue,
+    // so none of them can reach the one before.
+    app.swap_leaving();
+    draw_screen(frame, app);
+    app.swap_leaving();
+}
+
+fn draw_screen(frame: &mut Frame, app: &mut App) {
     let palette = app.palette;
     app.mouse.clear();
     app.scrolling = false;
@@ -1632,10 +1713,8 @@ fn draw_now_playing(frame: &mut Frame, app: &mut App, area: Rect, strip: u16) {
     app.mouse.add(area, Spot::Player);
     let palette = app.palette;
     let dim = Style::default().fg(palette.secondary);
-    let player = app
-        .players
-        .iter()
-        .find(|p| Some(&p.id) == app.selected_id.as_ref());
+    let player = app.shown_player().cloned();
+    let player = player.as_ref();
     let area = match app.artwork.as_ref().filter(|_| area.height >= 6) {
         Some(art) => {
             // Half blocks carry two pixels a cell whatever its real shape.
@@ -1791,10 +1870,7 @@ fn on_off(value: bool) -> &'static str {
 /// the row reads as state rather than only as buttons.
 fn draw_transport(frame: &mut Frame, app: &App, area: Rect) {
     let palette = app.palette;
-    let player = app
-        .players
-        .iter()
-        .find(|p| Some(&p.id) == app.selected_id.as_ref());
+    let player = app.shown_player();
     let state = player.map_or("", |p| p.state.as_str());
     let columns = Layout::horizontal([
         Constraint::Length(12),
