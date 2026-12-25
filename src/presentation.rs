@@ -414,6 +414,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                 app.status = "Connected · select a player; controls act on that player".into();
             }
             app.connected = true;
+            app.unreachable = false;
         }
         Update::Queue(id, result) if app.selected_id.as_deref() == Some(id.as_str()) => {
             match result {
@@ -579,6 +580,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
         }
         Update::Offline(error) => {
             app.connected = false;
+            app.unreachable = true;
             app.status = format!("Disconnected · data stale · retrying: {error}");
         }
         Update::Playlists { uri, result } => {

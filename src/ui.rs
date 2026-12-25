@@ -1090,6 +1090,8 @@ pub struct App {
     pub query: String,
     pub demo: bool,
     pub connected: bool,
+    /// Whether reaching the server failed, rather than not having been tried.
+    pub unreachable: bool,
     /// Whether the server is pushing changes rather than being asked for them.
     pub live: bool,
     /// Steps of marquee motion, advanced by the render loop rather than read
@@ -1175,6 +1177,7 @@ impl Default for App {
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),
+            unreachable: false,
             notice: None,
             pending: None,
             audio_status: "Local audio · disabled".into(),
@@ -1322,7 +1325,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     let cols = [cols[0], cols[2]];
     // Players are few and short; the queue takes the rest of the column so it
     // stays visible while browsing.
-    let listed = (app.players.len() * 2 + 1) as u16;
+    let listed = (app.players.len() * 2 + 1) as u16 + connection_rows(app);
     let side = Layout::vertical([
         Constraint::Length(listed.clamp(3, (cols[0].height / 2).max(3))),
         Constraint::Length(1),
@@ -1342,7 +1345,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         crate::music::draw(frame, app, cols[1]);
     }
 
-    frame.render_widget(Paragraph::new(message), rows[5]);
+    let mut message = Paragraph::new(message);
+    if app.unreachable {
+        message = message.style(status_style(app));
+    }
+    frame.render_widget(message, rows[5]);
     frame.render_widget(
         Paragraph::new(key_hints.join("\n")).style(Style::default().fg(palette.secondary)),
         rows[6],
@@ -1377,6 +1384,56 @@ pub const TAKEN_OVER: &str = "This MA-TUI now plays the music on this computer";
 /// Said once by a copy that leaves the speaker to one already running.
 pub const ELSEWHERE: &str =
     "Another MA-TUI is running and plays the music; this one is a remote control";
+
+/// The status stands out while the server is out of reach.
+pub(crate) fn status_style(app: &App) -> Style {
+    if app.unreachable {
+        Style::default()
+            .fg(app.palette.accent)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(app.palette.secondary)
+    }
+}
+
+/// The most rows that takes from the players.
+pub(crate) fn connection_rows(app: &App) -> u16 {
+    if app.connected {
+        0
+    } else {
+        2
+    }
+}
+
+/// Say above the players that there is no connection, as they are then the last
+/// known ones or none at all. Returns what is left of the area.
+pub(crate) fn draw_connection(frame: &mut Frame, app: &App, area: Rect) -> Rect {
+    if app.connected || area.height == 0 {
+        return area;
+    }
+    let (text, style) = if app.unreachable {
+        ("Not connected, retrying…", status_style(app))
+    } else {
+        ("Connecting…", Style::default().fg(app.palette.secondary))
+    };
+    let lines = (columns(text) as u16)
+        .div_ceil(area.width.max(1))
+        .min(area.height);
+    frame.render_widget(
+        Paragraph::new(text)
+            .style(style)
+            .wrap(ratatui::widgets::Wrap { trim: true }),
+        Rect {
+            height: lines,
+            ..area
+        },
+    );
+    Rect {
+        y: area.y + lines,
+        height: area.height - lines,
+        ..area
+    }
+}
 
 /// The status, with local audio before it only when that is in trouble.
 pub(crate) fn status_line(app: &App) -> String {
@@ -1792,6 +1849,7 @@ fn draw_players(frame: &mut Frame, app: &App, area: Rect) {
     app.mouse.add(area, Spot::Pane(Pane::Players));
     let palette = app.palette;
     let area = heading(frame, area, palette, "PLAYERS", app.focus == Focus::Players);
+    let area = draw_connection(frame, app, area);
     let items: Vec<ListItem> = app
         .players
         .iter()

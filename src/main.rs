@@ -48,7 +48,11 @@ fn start_speaker(
             player_name: config.player_name.clone(),
             device_id: config.device_id.clone(),
             output_buffer_frames: config.output_buffer_frames,
-            volume: config.volume,
+            volume: config
+                .remember_volume
+                .then(|| ma_tui::volume::load(&config.player_id))
+                .flatten()
+                .unwrap_or(config.volume),
             muted: false,
             schema: Some(schema),
         },
@@ -453,6 +457,7 @@ async fn main() -> Result<()> {
             app.exit = true;
         };
         let mut shown = config.clone();
+        let mut remembered = None;
         let server_base = config.server.trim_end_matches('/').to_owned();
         // The media controls belong to the copy that is the speaker.
         let (media_wanted, wanted) = tokio::sync::watch::channel(!elsewhere);
@@ -517,7 +522,7 @@ async fn main() -> Result<()> {
                         tell = false;
                         app.speaker_elsewhere = false;
                         let _ = media_wanted.send(true);
-                        app.status = match start_speaker(&config, &token, schema.clone()) {
+                        app.status = match start_speaker(&shown, &token, schema.clone()) {
                             Ok((audio, spectrum)) => {
                                 app.spectrum = Some(spectrum.clone());
                                 *audio_status.borrow_mut() = Some(audio.status.clone());
@@ -527,6 +532,13 @@ async fn main() -> Result<()> {
                             Err(error) => format!("Local audio could not start: {error}"),
                         };
                         changed = true;
+                    }
+                }
+                if let Some((audio, ..)) = speaker.as_ref().filter(|_| shown.remember_volume) {
+                    let volume = Some(audio.volume());
+                    if remembered != volume {
+                        remembered = volume;
+                        ma_tui::volume::save(&config.player_id, audio.volume());
                     }
                 }
                 if let Some(status) = audio_status.borrow().as_ref() {

@@ -716,3 +716,41 @@ fn a_search_says_that_it_runs_and_when_it_finds_nothing() {
     let rows = screen(&mut app, 120, 30);
     assert!(!rows.iter().any(|row| row.contains("Searching")));
 }
+
+#[test]
+fn the_players_say_when_there_is_no_connection() {
+    use ma_tui::{controller::Update, presentation::apply};
+    for layout in [Layout::Panes, Layout::Classic] {
+        // Before the first answer nothing has gone wrong yet.
+        let mut app = App {
+            layout,
+            ..App::default()
+        };
+        let text = screen(&mut app, 140, 40).join("\n");
+        assert!(text.contains("Connecting…"), "{text}");
+        assert!(!text.contains("No players"), "{text}");
+
+        apply(&mut app, Update::Offline("timeout".into()));
+        let text = screen(&mut app, 140, 40).join("\n");
+        assert!(text.contains("Not connected, retrying…"), "{text}");
+        assert!(!text.contains("Connecting…"), "{text}");
+
+        // The last known players stay listed below it.
+        let mut app = self::app();
+        app.layout = layout;
+        apply(&mut app, Update::Offline("timeout".into()));
+        let rows = screen(&mut app, 140, 40);
+        let row = |text: &str| rows.iter().position(|row| row.contains(text));
+        assert!(row("Not connected, retrying…") < row("Office"), "{rows:#?}");
+        assert!(row("Not connected, retrying…").is_some());
+
+        apply(&mut app, Update::Players(Vec::new()));
+        let text = screen(&mut app, 140, 40).join("\n");
+        assert!(!text.contains("Not connected"), "{text}");
+        assert_eq!(
+            text.contains("No players"),
+            layout == Layout::Panes,
+            "{text}"
+        );
+    }
+}

@@ -27,19 +27,20 @@ pub const NAME: usize = 4;
 pub const SPEAKER: usize = 5;
 pub const DEVICE: usize = 6;
 pub const VOLUME: usize = 7;
-pub const TRACK: usize = 8;
-pub const MPRIS: usize = 9;
-pub const NOTIFICATIONS: usize = 10;
-pub const ARRANGEMENT: usize = 11;
-pub const ART: usize = 12;
-pub const SPECTRUM: usize = 13;
-pub const SOURCE: usize = 14;
-pub const PANEL: usize = 15;
-pub const HINTS: usize = 16;
-pub const MOUSE: usize = 17;
-pub const CONFIRM: usize = 18;
+pub const REMEMBER: usize = 8;
+pub const TRACK: usize = 9;
+pub const MPRIS: usize = 10;
+pub const NOTIFICATIONS: usize = 11;
+pub const ARRANGEMENT: usize = 12;
+pub const ART: usize = 13;
+pub const SPECTRUM: usize = 14;
+pub const SOURCE: usize = 15;
+pub const PANEL: usize = 16;
+pub const HINTS: usize = 17;
+pub const MOUSE: usize = 18;
+pub const CONFIRM: usize = 19;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 19;
+pub const LIBRARY: usize = 20;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -61,6 +62,7 @@ const LABELS: [&str; SAVE] = [
     "Use as a speaker",
     "Audio output",
     "Startup volume",
+    "Remember volume",
     "Enter/double-click",
     "Media keys",
     "Notifications",
@@ -215,6 +217,7 @@ impl Settings {
                     config.volume.saturating_sub(5)
                 }
             }
+            REMEMBER => config.remember_volume = !config.remember_volume,
             TRACK => cycle(
                 &mut config.track_action,
                 &[
@@ -371,6 +374,7 @@ impl Settings {
                 },
             },
             VOLUME => format!("{}%", config.volume),
+            REMEMBER => on_off(config.remember_volume),
             TRACK => match config.track_action {
                 TrackAction::Menu => "open the menu",
                 TrackAction::Play => "play it",
@@ -429,7 +433,9 @@ impl Settings {
             NAME => "What Music Assistant calls this computer.",
             SPEAKER => "Music Assistant can play on this computer while MA-TUI is open.",
             DEVICE => "Where this computer plays. The system default follows the desktop.",
+            VOLUME if self.config.remember_volume => "Only used until there is a volume to remember. Turn that off to always start with this one.",
             VOLUME => "The volume this computer starts with. Changes made while playing are not kept.",
+            REMEMBER => "Start with the volume this computer was last set to, instead of the startup volume.",
             TRACK => "What Enter and a double-click do with a track. Playing replaces the queue; \"play from here\" also adds what follows in an album or playlist. P and a right-click always open the menu.",
             MPRIS => "Let the media keys and desktop bars control the player.",
             NOTIFICATIONS => "Show a desktop notification when the track changes. Needs media keys on.",

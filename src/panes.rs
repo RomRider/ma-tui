@@ -241,7 +241,7 @@ impl Rows<'_> {
 
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let palette = app.palette;
-    let wanted = (app.players.len() as u16).max(1) + 2;
+    let wanted = (app.players.len() as u16).max(1) + 2 + ui::connection_rows(app);
     let parts = Layout::vertical([
         Constraint::Min(3),
         Constraint::Length(wanted.min(area.height / 2).max(3)),
@@ -319,11 +319,11 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
         cursor: app.player_cursor,
         focused,
     };
+    let area = ui::draw_connection(frame, app, area);
     if players.rows.is_empty() {
-        frame.render_widget(
-            Paragraph::new("No players").style(Style::default().fg(palette.secondary)),
-            area,
-        );
+        if app.connected {
+            notice(frame, area, palette, "No players");
+        }
     } else {
         players.draw(frame, app, area);
     }
@@ -1119,7 +1119,8 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         byline.push(Span::styled(format!(" · {chapter}"), dim));
     }
     let status = ui::status_line(app);
-    let mut below = Line::styled(status.clone(), dim);
+    let said = ui::status_style(app);
+    let mut below = Line::styled(status.clone(), said);
     let buttons = buttons(app, text.width);
     let wide: usize = buttons.iter().map(|(label, ..)| label.len() + 1).sum();
     if wide > 0 {
@@ -1128,10 +1129,10 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         let mut row = vec![Span::raw(" ".repeat(start))];
         if ui::columns(&status) + 2 <= start {
             let gap = start - ui::columns(&status);
-            row = vec![Span::styled(status, dim), Span::raw(" ".repeat(gap))];
+            row = vec![Span::styled(status, said), Span::raw(" ".repeat(gap))];
         } else {
             // A long message, such as an error, is shown whole above them.
-            byline = vec![Span::styled(status, dim)];
+            byline = vec![Span::styled(status, said)];
         }
         for (label, code, on) in buttons {
             let button = Rect {

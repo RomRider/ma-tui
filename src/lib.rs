@@ -31,3 +31,4 @@ pub mod theme;
 pub mod transcript;
 pub mod ui;
 pub mod visualizer;
+pub mod volume;
