@@ -6,7 +6,7 @@
 use crate::{
     mouse::{Pane, Spot},
     music::{Media, Target, PAGE_SIZE},
-    source,
+    now_playing, source,
     theme::Palette,
     ui::{self, App, Focus},
 };
@@ -48,19 +48,24 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let covered = app.menu.is_some() || app.details.is_some();
     // The queue fills the table until something else does, and only then needs
     // a column beside it.
-    let side = area.width >= WIDE && (!at_home || searching || covered);
+    let panel = now_playing::width(area.width);
+    app.panel_fits = panel.is_some();
+    let panel = panel.filter(|_| app.now_playing).unwrap_or(0);
+    let wide = area.width - panel >= WIDE;
+    let side = wide && (!at_home || searching || covered);
     if top > 0 {
         let queue = !covered && (app.focus == Focus::Queue || (at_home && !searching));
-        draw_top(frame, app, rows[0], queue);
+        draw_top(frame, app, rows[0], queue, wide);
     }
     let columns = Layout::horizontal([
         Constraint::Length((area.width / 5).clamp(18, 28)),
         Constraint::Min(20),
         Constraint::Length(if side {
-            (area.width * 3 / 10).clamp(44, 70)
+            ((area.width - panel) * 3 / 10).clamp(44, 70)
         } else {
             0
         }),
+        Constraint::Length(panel),
     ])
     .split(rows[1]);
     draw_sidebar(frame, app, columns[0]);
@@ -85,7 +90,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     if side {
         draw_queue(frame, app, columns[2], false);
     }
-    draw_playbar(frame, app, rows[2]);
+    let covered = panel > 0 && now_playing::draw(frame, app, columns[3]);
+    draw_playbar(frame, app, rows[2], !covered);
     frame.render_widget(
         Paragraph::new(hints.join("\n")).style(Style::default().fg(app.palette.secondary)),
         rows[3],
@@ -135,11 +141,11 @@ fn back(app: &App, area: Rect, spot: Spot) {
     app.mouse.add(label.intersection(area), spot);
 }
 
-fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool) {
+fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
     let palette = app.palette;
     // A wide window has the queue on screen anyway, and a very narrow one needs
     // the room for the search.
-    let button = (60..WIDE).contains(&area.width);
+    let button = area.width >= 60 && !wide;
     let parts = Layout::horizontal([
         Constraint::Min(20),
         Constraint::Length(if button { 9 } else { 0 }),
@@ -393,7 +399,7 @@ fn spell_out(frame: &mut Frame, app: &App, area: Rect, item: Option<&Media>) {
 }
 
 /// Text in place of rows, for a pane that has none.
-fn notice(frame: &mut Frame, area: Rect, palette: Palette, text: &str) {
+pub(crate) fn notice(frame: &mut Frame, area: Rect, palette: Palette, text: &str) {
     frame.render_widget(
         Paragraph::new(text)
             .style(Style::default().fg(palette.secondary))
@@ -983,7 +989,7 @@ fn buttons(app: &App, width: u16) -> Vec<(&'static str, KeyCode, bool)> {
     buttons
 }
 
-fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
+fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     app.mouse.add(area, Spot::Player);
     let palette = app.palette;
     let dim = Style::default().fg(palette.secondary);
@@ -1055,7 +1061,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
         }
     }
 
-    if let Some(art) = &app.artwork {
+    if let Some(art) = app.artwork.as_ref().filter(|_| cover) {
         let pixels = app.renderer.draws_pixels();
         let cell = app.cell.filter(|_| pixels);
         let (width, height) = crate::artwork::square(inner.width / 4, inner.height, cell);
@@ -1068,6 +1074,8 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
         } else {
             frame.render_widget(Paragraph::new(art.half_blocks(width, height)), parts[0]);
         }
+        app.mouse
+            .add(Rect { height, ..parts[0] }, Spot::Key(KeyCode::Char('v')));
         inner = parts[1];
     }
     let rows = Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).split(inner);

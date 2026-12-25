@@ -419,10 +419,11 @@ impl Renderer {
     /// The cover size worth asking the server for. Half blocks are averaged
     /// down on every frame and never use more than the smallest one.
     pub fn source_size(self) -> u16 {
-        if self.draws_pixels() {
-            512
-        } else {
-            80
+        match self {
+            // Full colour, and large in the now playing panel.
+            Self::Kitty => 1024,
+            Self::Sixel => 512,
+            Self::Blocks => 80,
         }
     }
 }

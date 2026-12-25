@@ -17,6 +17,7 @@ pub mod lyrics;
 pub mod mouse;
 pub mod mpris;
 pub mod music;
+mod now_playing;
 pub mod panes;
 pub mod playlists;
 pub mod presentation;

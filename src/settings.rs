@@ -32,11 +32,12 @@ pub const ARRANGEMENT: usize = 11;
 pub const ART: usize = 12;
 pub const SPECTRUM: usize = 13;
 pub const SOURCE: usize = 14;
-pub const HINTS: usize = 15;
-pub const MOUSE: usize = 16;
-pub const CONFIRM: usize = 17;
-pub const SAVE: usize = 18;
-const FIELDS: usize = 19;
+pub const PANEL: usize = 15;
+pub const HINTS: usize = 16;
+pub const MOUSE: usize = 17;
+pub const CONFIRM: usize = 18;
+pub const SAVE: usize = 19;
+const FIELDS: usize = 20;
 
 /// Each box and the fields in it.
 const BOXES: [(&str, std::ops::Range<usize>); 4] = [
@@ -62,6 +63,7 @@ const LABELS: [&str; SAVE] = [
     "Album art",
     "Spectrum",
     "Music source",
+    "Now playing panel",
     "Key hints",
     "Mouse",
     "Ask before quitting",
@@ -221,6 +223,7 @@ impl Settings {
                 &[Source::Code, Source::Column, Source::Off],
                 forward,
             ),
+            PANEL => config.now_playing = !config.now_playing,
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
             CONFIRM => config.confirm_quit = !config.confirm_quit,
@@ -363,6 +366,7 @@ impl Settings {
                 Source::Off => "off",
             }
             .into(),
+            PANEL => on_off(config.now_playing),
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
             CONFIRM => on_off(config.confirm_quit),
@@ -389,6 +393,7 @@ impl Settings {
             ART => "Automatic picks the best your terminal can draw. Blocks work in every terminal.",
             SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
+            PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it. In the panes layout.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
             CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
@@ -807,6 +812,11 @@ pub fn only_display(a: &Config, b: &Config) -> bool {
 pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
     app.key_hints = config.key_hints;
+    // Saving something else leaves the panel as v made it.
+    if app.now_playing_configured != config.now_playing {
+        app.now_playing_configured = config.now_playing;
+        app.now_playing = config.now_playing;
+    }
     app.confirm_quit = config.confirm_quit;
     if app.layout != config.layout {
         app.narrowing = false;

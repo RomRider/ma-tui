@@ -162,6 +162,7 @@ fn every_view_draws_at_every_size() {
     ] {
         let mut app = app();
         app.artwork = Some(ma_tui::artwork::test_pattern(64));
+        app.now_playing = true;
         screen(&mut app, width, height);
         open(
             &mut app,
@@ -588,4 +589,68 @@ fn the_play_bar_names_the_quality_in_its_border() {
         let line = screen(&mut app, width, 30).pop().unwrap();
         assert!(line.ends_with(end), "{line}");
     }
+}
+
+#[test]
+fn the_now_playing_panel_shows_the_track_and_what_comes_next() {
+    let mut app = app();
+    app.artwork = Some(ma_tui::artwork::test_pattern(64));
+    app.queue_details = json!({"current_item": {"queue_item_id": "2", "media_item": {
+        "name": "Queued 2", "media_type": "track", "track_number": 9, "disc_number": 1,
+        "artists": [{"name": "The Band"}], "album": {"name": "The Album", "year": 2020}
+    }}});
+    let cover = |rows: &[String], area: std::ops::Range<usize>| {
+        rows[area].iter().filter(|row| row.contains('▀')).count()
+    };
+    let before = screen(&mut app, 120, 40);
+    assert_eq!(cover(&before, 34..40), 4, "in the play bar");
+    assert!(!before.concat().contains("Now playing"));
+
+    assert!(press(&mut app, KeyCode::Char('v')) == Action::None);
+    let rows = screen(&mut app, 120, 40);
+    for text in [
+        "╭ Now playing",
+        "The Band",
+        "Album   The Album",
+        "Year    2020",
+        "Track   9 ",
+        "Length  3:00",
+        "Player  Office",
+        "Up next ──",
+        "1. Queued 3",
+    ] {
+        row(&rows, text);
+    }
+    assert!(!rows.concat().contains("2. "), "nothing after that");
+    assert!(cover(&rows, 0..34) > 10, "{}", rows.join("\n"));
+    assert_eq!(cover(&rows, 34..40), 0, "one cover is enough");
+
+    // Low windows keep the facts, and the small cover when that is all there is
+    // room for.
+    let rows = screen(&mut app, 120, 24);
+    row(&rows, "Player  Office");
+    let rows = screen(&mut app, 120, 21);
+    row(&rows, "Player  Office");
+    assert!(cover(&rows, 15..21) > 0);
+
+    // A narrow window has no room, and says so to who asks.
+    let rows = screen(&mut app, 89, 40);
+    assert!(!rows.concat().contains("Now playing"));
+    press(&mut app, KeyCode::Char('v'));
+    assert!(!app.now_playing);
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.status.starts_with("Widen the window"));
+
+    // Beside a page the queue has its column only if both fit.
+    open(&mut app, vec![track(1)]);
+    for (width, queue) in [(160, false), (200, true)] {
+        let rows = screen(&mut app, width, 40);
+        assert_eq!(rows.concat().contains("Queue · 3"), queue, "{width}");
+        assert_eq!(
+            rows.concat().contains("╭ Queue ─╮") || rows.concat().contains("╭ Queue ╮"),
+            !queue
+        );
+    }
+    app.queue_details = json!({});
+    row(&screen(&mut app, 120, 40), "Nothing is playing.");
 }

@@ -633,6 +633,16 @@ impl App {
                 self.focus = Focus::Queue;
                 Action::None
             }
+            KeyCode::Char('v') if key.modifiers.is_empty() => {
+                self.now_playing = !self.now_playing;
+                if self.layout == crate::config::Layout::Classic {
+                    self.now_playing = false;
+                    self.status = "The now playing panel is part of the panes layout".into();
+                } else if self.now_playing && !self.panel_fits {
+                    self.status = "Widen the window to see the now playing panel".into();
+                }
+                Action::None
+            }
             KeyCode::Char('d') if key.modifiers.is_empty() => {
                 self.focus = Focus::Players;
                 Action::None
@@ -1030,6 +1040,12 @@ pub struct App {
     pub mouse: crate::mouse::Mouse,
     /// Name the keys at the bottom; off leaves one status line.
     pub key_hints: bool,
+    /// Whether the now playing panel is wanted, and what the configuration
+    /// last said about it.
+    pub now_playing: bool,
+    pub now_playing_configured: bool,
+    /// Whether the last window drawn had room for that panel.
+    pub panel_fits: bool,
     /// Ask before `q` quits, from configuration.
     pub confirm_quit: bool,
     /// Set while drawing when the spectrum is on screen. It is driven by the
@@ -1096,6 +1112,9 @@ impl Default for App {
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
             key_hints: true,
+            now_playing: false,
+            now_playing_configured: false,
+            panel_fits: true,
             confirm_quit: false,
             scrolling: false,
             animating: false,
