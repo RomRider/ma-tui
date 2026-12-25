@@ -255,7 +255,8 @@ fn sources_are_shown_as_configured() {
     assert!(row(&text, "Song 0").contains("PX+"), "{text}");
     assert!(row(&text, "Song 1").contains("SU "), "{text}");
     assert!(text.contains("╰─ Plex, Spotify ─"), "{text}");
-    assert!(text.contains("Somebody · Spotify"), "{text}");
+    assert!(text.contains("─ Spotify ─"), "{text}");
+    assert!(!text.contains("Somebody · Spotify"), "{text}");
     let text = show(&mut app, Source::Column, 120);
     assert!(text.contains("Source"), "{text}");
     assert!(row(&text, "Song 0").contains("Plex +1"), "{text}");
@@ -573,6 +574,12 @@ fn the_play_bar_names_the_quality_in_its_border() {
     app.status = "Failed ".repeat(30);
     let line = last(&mut app);
     assert!(line.ends_with("─ FLAC 96 kHz 24-bit ─╯"), "{line}");
+
+    // Where it comes from is in front, unless that is not wanted.
+    app.queue_details["current_item"]["streamdetails"]["provider"] = json!("qobuz--x");
+    let line = last(&mut app);
+    assert!(line.ends_with("─ Qobuz · FLAC 96 kHz 24-bit ─╯"), "{line}");
+    app.source = ma_tui::config::Source::Off;
 
     // What does not fit is left out from the end.
     app.queue_details["current_item"]["streamdetails"]["audio_processing"] = json!({

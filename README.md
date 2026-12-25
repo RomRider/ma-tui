@@ -132,7 +132,7 @@ Music Assistant's current queue-item metadata may add compact file details such
 as `FLAC 96 kHz 24-bit stereo` or `MP3 320 kbps`. Failed and reconnecting
 states show a short fixed connection/output reason, never raw server or driver
 diagnostics.
-The `panes` layout shows the quality of the file in the border of the player,
+The `panes` layout shows the source and the quality of the file in the border of the player,
 whichever speaker plays it. Where Music Assistant reports it, the format sent to
 the speaker follows if that is another one, then **bit-perfect** or what was done
 to the sound: **levelled** (volume normalization), **DSP**, **crossfade** and the

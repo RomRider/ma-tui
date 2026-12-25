@@ -1073,7 +1073,17 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         title.push_str(&format!(" | {sleep}"));
     }
     let mut inner = pane(frame, area, palette, &title, false);
-    let quality = crate::presentation::quality(&app.queue_details, player.map(|p| p.id.as_str()));
+    let mut quality =
+        crate::presentation::quality(&app.queue_details, player.map(|p| p.id.as_str()));
+    // Where it comes from goes before what it is.
+    if app.source != crate::config::Source::Off {
+        if let Some(playing) = source::playing(&app.queue_details) {
+            if let Some(first) = quality.first_mut() {
+                first.insert_str(0, " · ");
+            }
+            quality.insert(0, source::name(&playing).to_string());
+        }
+    }
     // In the border, where no long title or message takes its place. As much of
     // it as fits there.
     let quality = (1..=quality.len())
@@ -1136,11 +1146,6 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         ui::marquee(&app.title, text.width.saturating_sub(2) as usize, app.tick);
     app.scrolling |= scrolling;
     let mut byline = vec![Span::raw(app.artist.as_str())];
-    if app.source != crate::config::Source::Off {
-        if let Some(playing) = source::playing(&app.queue_details) {
-            byline.push(Span::styled(format!(" · {}", source::name(&playing)), dim));
-        }
-    }
     if let Some(chapter) =
         crate::chapters::label(app.chapters.current(&app.queue_details), app.elapsed)
     {
