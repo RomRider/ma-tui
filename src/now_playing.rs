@@ -5,14 +5,15 @@ use crate::{
     mouse::Spot,
     music::Media,
     panes::{notice, pane},
+    transcript::{self, Transcript},
     ui::{self, App},
 };
 use crossterm::event::KeyCode;
 use ratatui::{
-    layout::Rect,
+    layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Paragraph, Wrap},
     Frame,
 };
 
@@ -42,9 +43,25 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
         return false;
     }
     let info = info(app, inner.width as usize);
-    let next = next(app, inner.width as usize);
     app.scrolling |= info.1;
-    let info = info.0;
+    let mut info = info.0;
+    let mut most = inner.height;
+    let mut next = Vec::new();
+    let lyrics = app.side_lyrics.then(|| lyrics_state(app));
+    if let Some(Lyrics::Shown) = lyrics {
+        // The words need the room more than the rest does.
+        info.truncate(2);
+        most = inner.height / 3;
+    } else {
+        if let Some(Lyrics::Note(note)) = lyrics {
+            info.push(Line::default());
+            info.push(Line::styled(
+                ui::fit_columns(note, inner.width as usize),
+                Style::default().fg(palette.secondary),
+            ));
+        }
+        next = self::next(app, inner.width as usize);
+    }
 
     let mut top = 0;
     let mut covered = false;
@@ -55,7 +72,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
         // it stays large.
         let room = inner.height.saturating_sub(info.len() as u16 + 1);
         let below = room.saturating_sub(next.len() as u16);
-        let rows = if below >= 2 * COVER { below } else { room };
+        let rows = if below >= 2 * COVER { below } else { room }.min(most);
         let (columns, rows) = crate::artwork::square(inner.width, rows, cell);
         if rows >= COVER {
             let cover = Rect {
@@ -80,6 +97,17 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
         height: inner.height.saturating_sub(top),
         ..inner
     };
+    if let Some(Lyrics::Shown) = lyrics {
+        let used = (info.len() as u16 + 1).min(text.height);
+        frame.render_widget(Paragraph::new(info), text);
+        let rest = Rect {
+            y: text.y + used,
+            height: text.height - used,
+            ..text
+        };
+        draw_lyrics(frame, app, rest);
+        return covered;
+    }
     let mut lines = info;
     // All of it, or as many as there is room for below its heading.
     if text.height as usize >= lines.len() + 3 {
@@ -87,6 +115,105 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
     }
     frame.render_widget(Paragraph::new(lines), text);
     covered
+}
+
+enum Lyrics {
+    /// The words, or that they are on their way. That takes the same room, or
+    /// the cover would change its size with every track.
+    Shown,
+    /// Why there are none.
+    Note(&'static str),
+}
+
+fn lyrics_state(app: &App) -> Lyrics {
+    let playing = crate::chapters::playing_uri(&app.queue_details);
+    match app.lyrics.as_ref().filter(|side| side.uri == playing) {
+        Some(side) => match side.transcript {
+            Transcript::Missing => Lyrics::Note("No lyrics for this."),
+            Transcript::Failed(_) => Lyrics::Note("Lyrics failed. L twice tries again."),
+            _ => Lyrics::Shown,
+        },
+        None => Lyrics::Shown,
+    }
+}
+
+/// The words under a heading, the line being sung marked and in the middle.
+fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
+    if area.height < 2 {
+        return;
+    }
+    let palette = app.palette;
+    let dim = Style::default().fg(palette.secondary);
+    let parts = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
+    let playing = crate::chapters::playing_uri(&app.queue_details).to_owned();
+    let elapsed = app.elapsed;
+    let side = app.lyrics.as_mut().filter(|side| side.uri == playing);
+    let timed = side.as_ref().is_some_and(|side| !side.cues.is_empty());
+    let heading = match &side {
+        Some(side) if timed && !side.following => "Lyrics · click to follow ",
+        _ => "Lyrics ",
+    };
+    let width = area.width as usize;
+    let rule = "─".repeat(width.saturating_sub(ui::columns(heading)));
+    frame.render_widget(
+        Paragraph::new(format!("{heading}{rule}")).style(dim),
+        parts[0],
+    );
+    let body = parts[1];
+    let Some((side, text)) = side.and_then(|side| match &side.transcript {
+        Transcript::Text { body, .. } => {
+            let text = body.clone();
+            Some((side, text))
+        }
+        _ => None,
+    }) else {
+        return notice(frame, body, palette, "Looking for lyrics…");
+    };
+
+    let now = transcript::current(&side.cues, elapsed);
+    // In a break the last line stays where it was, without the mark.
+    let started = side.cues.partition_point(|cue| cue.start <= elapsed);
+    let lines: Vec<Line> = if timed {
+        side.cues
+            .iter()
+            .enumerate()
+            .map(|(index, cue)| {
+                let style = if now == Some(index) {
+                    Style::default()
+                        .fg(palette.accent)
+                        .add_modifier(Modifier::BOLD)
+                } else if index < started {
+                    dim
+                } else {
+                    Style::default()
+                };
+                Line::styled(cue.text.clone(), style)
+            })
+            .collect()
+    } else {
+        text.lines()
+            .map(|line| Line::raw(line.to_owned()))
+            .collect()
+    };
+    let rows: Vec<usize> = lines
+        .iter()
+        .map(|line| crate::details::wrapped(&line.to_string(), width))
+        .collect();
+    let height = body.height as usize;
+    let last = rows.iter().sum::<usize>().saturating_sub(height);
+    if timed && side.following {
+        let index = started.saturating_sub(1);
+        let middle = rows[..index].iter().sum::<usize>() + rows[index] / 2;
+        side.scroll = middle.saturating_sub(height / 2);
+    }
+    side.scroll = side.scroll.min(last);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: true })
+            .scroll((side.scroll.min(u16::MAX as usize) as u16, 0)),
+        body,
+    );
+    app.mouse.add(area, Spot::Lyrics);
 }
 
 /// The title, the artist and the facts, and whether the title scrolls.

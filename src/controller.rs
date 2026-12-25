@@ -204,6 +204,7 @@ impl Controller {
             // Waiting for a playlist to change must not delay a transport key
             // either. The interface sends one edit at a time.
             let mut editing = Pending::default();
+            let mut following = Pending::default();
             // The cover only changes when the item does, so it is fetched then
             // rather than on every queue read.
             let (mut covering, mut cover) = (Pending::default(), String::new());
@@ -308,6 +309,7 @@ impl Controller {
                                     | Action::LoadDetails { .. }
                                     | Action::LoadTranscript { .. }
                                     | Action::LoadLyrics { .. }
+                                    | Action::FollowLyrics { .. }
                             )
                         {
                             let _ = tx.send(Update::Notice("Command expired; press the key again".into())).await;
@@ -350,6 +352,16 @@ impl Controller {
                                     )
                                     .await
                                     .map_err(|e| e.to_string());
+                                let _ = tx.send(Update::Transcript { uri, result }).await;
+                            }));
+                            continue;
+                        }
+                        // Nobody asked for these just now, so they must not
+                        // replace a read somebody is waiting for.
+                        if let Action::FollowLyrics { uri } = command.action {
+                            let (api, tx) = (api.clone(), tx.clone());
+                            following.replace(tokio::spawn(async move {
+                                let result = api.lyrics(&uri).await.map_err(|e| e.to_string());
                                 let _ = tx.send(Update::Transcript { uri, result }).await;
                             }));
                             continue;

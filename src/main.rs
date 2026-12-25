@@ -502,6 +502,10 @@ async fn main() -> Result<()> {
                     }
                     changed = true;
                 }
+                if let Some(action) = ma_tui::lyrics::next(app) {
+                    dispatch(app, action, &requests, &selection);
+                    changed = true;
+                }
                 if let Some(endpoint) = local_id {
                     if let Some(id) = ma_tui::presentation::select_local(app, endpoint) {
                         let _ = selection.send(Some(id));

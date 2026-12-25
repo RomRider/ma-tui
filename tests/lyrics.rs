@@ -370,3 +370,101 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
     assert!(commands.try_recv().is_err());
     controller.shutdown().await;
 }
+
+#[test]
+fn beside_the_table_they_follow_every_track_by_themselves() {
+    use ma_tui::{config::Layout, lyrics, mouse};
+    let mut app = playing(URI, "track", 250.0);
+    app.layout = Layout::Panes;
+    app.focus = Focus::Music;
+    let shown = screen(&mut app);
+    assert!(!shown.contains("Now playing"), "{shown}");
+    // Nothing is read before anyone wants it.
+    assert_eq!(lyrics::next(&mut app), None);
+
+    // The panel comes with the lyrics, and nothing covers the browser.
+    assert_eq!(key(&mut app, KeyCode::Char('L')), Action::None);
+    let read = lyrics::next(&mut app).expect("a request");
+    assert_eq!(read, Action::FollowLyrics { uri: URI.into() });
+    assert_eq!(lyrics::next(&mut app), None);
+    assert!(app.details.is_none() && app.now_playing);
+    assert!(screen(&mut app).contains("Looking for lyrics…"));
+    answer(&mut app, URI, Ok(song()));
+    assert!(screen(&mut app).contains("Line 50."));
+    assert_eq!(lyrics::line(&app), Some(50));
+    app.elapsed = 300.0;
+    let shown = screen(&mut app);
+    assert!(
+        shown.contains("Line 60.") && !shown.contains("Line 50."),
+        "{shown}"
+    );
+
+    // The wheel reads on by hand, and a click goes back to the music.
+    let at = |app: &mut App, text: &str, kind| {
+        let shown = screen(app);
+        let (row, line) = shown
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(text))
+            .unwrap_or_else(|| panic!("{text}\n{shown}"));
+        let column = line[..line.find(text).unwrap()].chars().count() as u16;
+        let event = crossterm::event::MouseEvent {
+            kind,
+            column,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(mouse::event(app, event), Some(Action::None));
+    };
+    use crossterm::event::{MouseButton, MouseEventKind};
+    for _ in 0..100 {
+        at(&mut app, "Lyrics ", MouseEventKind::ScrollUp);
+    }
+    let shown = screen(&mut app);
+    assert!(
+        shown.contains("Line 0.") && !shown.contains("Line 60."),
+        "{shown}"
+    );
+    at(
+        &mut app,
+        "click to follow",
+        MouseEventKind::Down(MouseButton::Left),
+    );
+    assert!(screen(&mut app).contains("Line 60."));
+
+    // The next track is asked for by itself. A late answer is not its own.
+    let next = "library://track/8";
+    app.queue_details["current_item"]["media_item"]["uri"] = json!(next);
+    assert!(!screen(&mut app).contains("Line 60."));
+    let read = lyrics::next(&mut app).expect("a request");
+    assert_eq!(read, Action::FollowLyrics { uri: next.into() });
+    answer(&mut app, URI, Ok(song()));
+    assert!(screen(&mut app).contains("Looking for lyrics…"));
+    answer(&mut app, next, Ok(as_transcript(&json!([null, null]))));
+    assert!(screen(&mut app).contains("No lyrics for this."));
+    // One that did not get through is sent again, quietly.
+    app.lyrics = None;
+    app.status.clear();
+    let read = lyrics::next(&mut app).unwrap();
+    not_sent(&mut app, &read);
+    assert!(app.status.is_empty() && lyrics::next(&mut app).is_some());
+    // A failure waits until it is asked for again.
+    answer(&mut app, next, Err("HTTP 500".into()));
+    assert!(screen(&mut app).contains("Lyrics failed."));
+    assert_eq!(lyrics::next(&mut app), None);
+    key(&mut app, KeyCode::Char('L'));
+    assert!(!app.now_playing, "the panel only came for the lyrics");
+    key(&mut app, KeyCode::Char('L'));
+    assert!(lyrics::next(&mut app).is_some());
+
+    // Radio has none to ask for, and a panel that was open stays open.
+    key(&mut app, KeyCode::Char('L'));
+    key(&mut app, KeyCode::Char('v'));
+    key(&mut app, KeyCode::Char('L'));
+    app.queue_details["current_item"]["media_item"] =
+        json!({"uri": "library://radio/1", "media_type": "radio", "name": "Station"});
+    assert_eq!(lyrics::next(&mut app), None);
+    assert!(screen(&mut app).contains("No lyrics for this."));
+    key(&mut app, KeyCode::Char('L'));
+    assert!(app.now_playing && !screen(&mut app).contains("lyrics"));
+}

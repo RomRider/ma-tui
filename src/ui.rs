@@ -106,6 +106,10 @@ pub enum Action {
         uri: String,
         title: String,
     },
+    /// Read the playing track's lyrics for the now playing panel.
+    FollowLyrics {
+        uri: String,
+    },
     /// Read an audiobook's chapters, for the chapter picker.
     LoadChapters {
         uri: String,
@@ -169,6 +173,7 @@ impl Action {
                 | Action::LoadDetails { .. }
                 | Action::LoadTranscript { .. }
                 | Action::LoadLyrics { .. }
+                | Action::FollowLyrics { .. }
                 | Action::Open(_)
         )
     }
@@ -765,6 +770,7 @@ impl App {
             }
             KeyCode::Char('v') if key.modifiers.is_empty() => {
                 self.now_playing = !self.now_playing;
+                self.panel_for_lyrics = false;
                 if self.layout == crate::config::Layout::Classic {
                     self.now_playing = false;
                     self.status = "The now playing panel is part of the panes layout".into();
@@ -948,7 +954,7 @@ impl App {
                 };
                 self.queue_mode("repeat", serde_json::json!({ "repeat_mode": next }))
             }
-            KeyCode::Char('L') => crate::lyrics::open_playing(self),
+            KeyCode::Char('L') => crate::lyrics::toggle(self),
             KeyCode::Char('m') => {
                 let muted = self
                     .players
@@ -1195,6 +1201,11 @@ pub struct App {
     /// last said about it.
     pub now_playing: bool,
     pub now_playing_configured: bool,
+    /// Whether that panel has the lyrics in place of what comes next, and
+    /// whether it was only opened for them.
+    pub side_lyrics: bool,
+    pub panel_for_lyrics: bool,
+    pub lyrics: Option<crate::lyrics::Side>,
     /// Whether the last window drawn had room for that panel.
     pub panel_fits: bool,
     /// Ask before `q` quits, from configuration.
@@ -1272,6 +1283,9 @@ impl Default for App {
             key_hints: true,
             now_playing: false,
             now_playing_configured: false,
+            side_lyrics: false,
+            panel_for_lyrics: false,
+            lyrics: None,
             panel_fits: true,
             confirm_quit: false,
             scrolling: false,

@@ -6,11 +6,105 @@
 //! following playback are the transcript's.
 
 use crate::{
+    config::Layout,
     details::Details,
-    transcript::{LIMIT, MAX_CUES},
+    transcript::{self, Cue, Transcript, LIMIT, MAX_CUES},
     ui::{Action, App},
 };
 use serde_json::{json, Value};
+
+/// The playing track's lyrics in the now playing panel.
+pub struct Side {
+    pub uri: String,
+    pub transcript: Transcript,
+    pub cues: Vec<Cue>,
+    /// The first row shown, which drawing sets while it follows the music.
+    pub scroll: usize,
+    pub following: bool,
+}
+
+impl Side {
+    fn new(uri: String, transcript: Transcript) -> Self {
+        Self {
+            uri,
+            transcript,
+            cues: Vec::new(),
+            scroll: 0,
+            following: true,
+        }
+    }
+
+    pub fn answered(&mut self, result: &Result<Value, String>) {
+        match result {
+            Ok(value) => {
+                self.cues = transcript::timed_cues(value).0;
+                self.transcript = Transcript::parse(value);
+            }
+            Err(error) => self.transcript = Transcript::Failed(error.clone()),
+        }
+    }
+}
+
+/// Whether the panel is on screen and has the lyrics in it.
+fn beside(app: &App) -> bool {
+    app.side_lyrics && app.now_playing && app.panel_fits && app.layout == Layout::Panes
+}
+
+/// Show or hide the lyrics: in the panel, or over the browser where there is no
+/// room for one.
+pub fn toggle(app: &mut App) -> Action {
+    if app.layout == Layout::Classic || !app.panel_fits {
+        return open_playing(app);
+    }
+    if beside(app) {
+        app.side_lyrics = false;
+        // A panel that only came for the lyrics goes with them.
+        if std::mem::take(&mut app.panel_for_lyrics) {
+            app.now_playing = false;
+        }
+    } else {
+        app.side_lyrics = true;
+        app.panel_for_lyrics = !app.now_playing;
+        app.now_playing = true;
+        forget_failure(app);
+    }
+    Action::None
+}
+
+/// Have lyrics that could not be read tried again.
+pub fn forget_failure(app: &mut App) {
+    if matches!(&app.lyrics, Some(side) if matches!(side.transcript, Transcript::Failed(_))) {
+        app.lyrics = None;
+    }
+}
+
+/// The read the panel needs once another track plays, if any.
+pub fn next(app: &mut App) -> Option<Action> {
+    if !beside(app) || !app.connected {
+        return None;
+    }
+    let media = &app.queue_details["current_item"]["media_item"];
+    if !media.is_object() {
+        return None;
+    }
+    let uri = media["uri"].as_str().unwrap_or_default().to_owned();
+    if app.lyrics.as_ref().is_some_and(|side| side.uri == uri) {
+        return None;
+    }
+    let readable = !uri.is_empty() && media["media_type"] == "track";
+    let state = match readable {
+        true => Transcript::Loading,
+        false => Transcript::Missing,
+    };
+    app.lyrics = Some(Side::new(uri.clone(), state));
+    readable.then_some(Action::FollowLyrics { uri })
+}
+
+/// The line being sung, when the panel marks it.
+pub fn line(app: &App) -> Option<usize> {
+    let side = app.lyrics.as_ref().filter(|_| beside(app))?;
+    transcript::current(&side.cues, app.elapsed)
+}
 
 /// Open the lyrics of a track, or say why not. Returns the read to send.
 pub fn open(app: &mut App, uri: &str, title: &str, kind: &str) -> Action {

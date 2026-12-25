@@ -413,6 +413,9 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
             if !app.connected {
                 app.status = "Connected · select a player; controls act on that player".into();
             }
+            if !app.connected {
+                crate::lyrics::forget_failure(app);
+            }
             app.connected = true;
             app.unreachable = false;
         }
@@ -743,6 +746,9 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
             }
         }
         Update::Transcript { uri, result } => {
+            if let Some(side) = app.lyrics.as_mut().filter(|side| side.uri == uri) {
+                side.answered(&result);
+            }
             if let Some(details) = app.details.as_mut().filter(|d| d.uri == uri) {
                 (details.cues, details.cues_truncated) = result
                     .as_ref()
@@ -766,6 +772,10 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
 /// A request is on its way. Its answer is usually immediate, so nothing is said
 /// about it until it turns out to be slow; see `App::expire_notice`.
 pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
+    // The panel says how it goes with these.
+    if matches!(action, Action::FollowLyrics { .. }) {
+        return;
+    }
     app.notice = None;
     app.pending = None;
     match action {
@@ -791,6 +801,11 @@ pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
 /// A request the controller could not take: say so, and settle anything
 /// that was waiting for its answer so it does not wait forever.
 pub fn not_sent(app: &mut App, action: &Action) {
+    if matches!(action, Action::FollowLyrics { .. }) {
+        // Asked for again in a moment.
+        app.lyrics = None;
+        return;
+    }
     app.status = "Busy: command not sent; try again".into();
     match action {
         Action::Search(_) => {

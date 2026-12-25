@@ -40,6 +40,8 @@ pub enum Spot {
     Progress,
     /// The rest of the player.
     Player,
+    /// The lyrics in the now playing panel.
+    Lyrics,
     /// A field of the settings.
     Setting(usize),
     /// A choice in the settings: on to the next value, or back.
@@ -168,7 +170,7 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
             let (_, spot) = app.mouse.at(column, row, |spot| {
                 matches!(
                     spot,
-                    Spot::Pane(_) | Spot::Row(..) | Spot::Progress | Spot::Player
+                    Spot::Pane(_) | Spot::Row(..) | Spot::Progress | Spot::Player | Spot::Lyrics
                 )
             })?;
             wheel(app, spot, event.kind == MouseEventKind::ScrollDown)
@@ -185,7 +187,7 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
             // The title is a button of its own, for a left click.
             if matches!(
                 spot,
-                Spot::Player | Spot::Progress | Spot::Key(KeyCode::Char(' '))
+                Spot::Player | Spot::Progress | Spot::Lyrics | Spot::Key(KeyCode::Char(' '))
             ) {
                 leave_input(app);
                 return Some(crate::music::choose_playing(app));
@@ -203,6 +205,16 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
 fn wheel(app: &mut App, spot: Spot, down: bool) -> Option<Action> {
     let arrow = if down { KeyCode::Down } else { KeyCode::Up };
     match spot {
+        Spot::Lyrics => {
+            let side = app.lyrics.as_mut()?;
+            side.following = false;
+            // Drawing keeps it within the text.
+            side.scroll = match down {
+                true => side.scroll.saturating_add(2),
+                false => side.scroll.saturating_sub(2),
+            };
+            Some(Action::None)
+        }
         Spot::Player | Spot::Progress => {
             // These would be typed into a menu or a text field.
             if app.menu.is_some()
@@ -367,6 +379,10 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action
             }
             let part = f64::from(column - area.x) / f64::from(area.width);
             Some(app.seek_to(part * app.duration))
+        }
+        Spot::Lyrics => {
+            app.lyrics.as_mut()?.following = true;
+            Some(Action::None)
         }
         Spot::Player | Spot::Setting(_) | Spot::Step(..) => None,
     }

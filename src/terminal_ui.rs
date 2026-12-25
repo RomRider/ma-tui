@@ -130,10 +130,13 @@ pub fn run(
         // Snapshots are seconds apart; the position on screen moves between
         // them, but only a whole second changes anything a viewer can see.
         let second = app.elapsed as u64;
+        let line = crate::lyrics::line(&app);
         app.advance(std::time::Instant::now());
         dirty |= app.expire_notice(std::time::Instant::now());
         dirty |= app.expire_leaving(std::time::Instant::now());
         dirty |= app.elapsed as u64 != second;
+        // Lyrics are late when they wait for the next whole second.
+        dirty |= crate::lyrics::line(&app) != line;
         // Only a whole second of this changes what is shown, too.
         let unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
