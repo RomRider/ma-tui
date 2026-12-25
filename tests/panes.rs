@@ -372,3 +372,22 @@ fn the_spectrum_can_be_turned_off() {
         assert_eq!(screen(&mut app, 130, 40), without);
     }
 }
+
+#[test]
+fn the_seek_bar_is_braille_unless_the_font_has_none() {
+    use ma_tui::config::Spectrum;
+    let mut app = app();
+    (app.elapsed, app.duration) = (50.0, 200.0);
+    for (style, played, rest) in [
+        (Spectrum::Braille, '⣿', '⣉'),
+        (Spectrum::Off, '⣿', '⣉'),
+        (Spectrum::Blocks, '━', '─'),
+    ] {
+        app.spectrum_style = style;
+        let rows = screen(&mut app, 120, 30);
+        let line = &rows[row(&rows, "(-")];
+        let count = |symbol| line.chars().filter(|c| *c == symbol).count();
+        let (played, rest) = (count(played), count(rest));
+        assert!(played > 10 && (played * 3).abs_diff(rest) <= 4, "{line}");
+    }
+}

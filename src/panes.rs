@@ -1029,11 +1029,17 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
         Spot::Progress,
     );
     let filled = (ui::progress(app) * bar as f64).round() as usize;
+    // Blocks are what one asks for with a font that has no braille.
+    let (played, rest) = if app.spectrum_style == crate::config::Spectrum::Blocks {
+        ("━", "─")
+    } else {
+        ("⣿", "⣉")
+    };
     frame.render_widget(
         Paragraph::new(Line::from(vec![
             Span::raw(time),
-            Span::styled("━".repeat(filled), Style::default().fg(palette.accent)),
-            Span::styled("─".repeat(bar - filled), dim),
+            Span::styled(played.repeat(filled), Style::default().fg(palette.accent)),
+            Span::styled(rest.repeat(bar - filled), dim),
         ])),
         rows[1],
     );

@@ -268,7 +268,8 @@ delayed more than three seconds are dropped.
 
 The spectrum is part of the player whenever local audio is on and the terminal is
 tall enough. It is drawn in braille; set `spectrum = "blocks"` for a font without
-braille coverage. `"off"` hides it. The bars analyze the audio MA-TUI itself is playing, aligned to
+braille coverage. `"off"` hides it. The seek bar of the
+`panes` layout is braille too, except with `"blocks"`. The bars analyze the audio MA-TUI itself is playing, aligned to
 when each sample is scheduled to be emitted — device buffering and acoustic
 latency are not measured. A remote speaker's audio never passes through this
 computer, so the strip names the playing speaker instead of inventing a display.

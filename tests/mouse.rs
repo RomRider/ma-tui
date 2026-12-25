@@ -168,7 +168,7 @@ fn the_player_seeks_pauses_and_changes_volume() {
         // The middle of the bar is the middle of the track.
         let (row, start, width) = if layout == Layout::Panes {
             let row = rows.iter().position(|row| row.contains("(-")).unwrap();
-            let bar = |c: &char| matches!(c, '━' | '─');
+            let bar = |c: &char| matches!(c, '⣿' | '⣉');
             let start = rows[row].chars().position(|c| bar(&c)).unwrap();
             (row, start, rows[row].chars().filter(bar).count())
         } else {
