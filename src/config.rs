@@ -150,6 +150,8 @@ pub struct Config {
     pub key_hints: bool,
     /// Start with the now playing panel open, in the panes layout.
     pub now_playing: bool,
+    /// Show the line being sung in the player, in the panes layout.
+    pub player_lyrics: bool,
     /// Ask before `q` quits.
     pub confirm_quit: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
@@ -180,6 +182,7 @@ impl Default for Config {
             source: Source::default(),
             key_hints: true,
             now_playing: false,
+            player_lyrics: false,
             confirm_quit: false,
             mouse: true,
             track_action: TrackAction::default(),

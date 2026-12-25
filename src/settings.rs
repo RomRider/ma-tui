@@ -36,11 +36,12 @@ pub const ART: usize = 13;
 pub const SPECTRUM: usize = 14;
 pub const SOURCE: usize = 15;
 pub const PANEL: usize = 16;
-pub const HINTS: usize = 17;
-pub const MOUSE: usize = 18;
-pub const CONFIRM: usize = 19;
+pub const LYRICS: usize = 17;
+pub const HINTS: usize = 18;
+pub const MOUSE: usize = 19;
+pub const CONFIRM: usize = 20;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 20;
+pub const LIBRARY: usize = 21;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -71,6 +72,7 @@ const LABELS: [&str; SAVE] = [
     "Spectrum",
     "Music source",
     "Now playing panel",
+    "Lyrics in player",
     "Key hints",
     "Mouse",
     "Ask before quitting",
@@ -258,6 +260,7 @@ impl Settings {
                 forward,
             ),
             PANEL => config.now_playing = !config.now_playing,
+            LYRICS => config.player_lyrics = !config.player_lyrics,
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
             CONFIRM => config.confirm_quit = !config.confirm_quit,
@@ -411,6 +414,7 @@ impl Settings {
             }
             .into(),
             PANEL => on_off(config.now_playing),
+            LYRICS => on_off(config.player_lyrics),
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
             CONFIRM => on_off(config.confirm_quit),
@@ -444,6 +448,7 @@ impl Settings {
             SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
             PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it. In the panes layout.",
+            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. L shows them all. In the panes layout.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
             CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
@@ -566,7 +571,14 @@ impl Settings {
         if fields.start == LIBRARY {
             return self.draw_entries(frame, palette, mouse, inner);
         }
-        for (row, field) in inner.rows().zip(fields) {
+        // In the smallest windows not all of them fit; the selected one does.
+        let height = inner.height as usize;
+        let above = if fields.contains(&self.field) {
+            (self.field - fields.start + 1).saturating_sub(height)
+        } else {
+            0
+        };
+        for (row, field) in inner.rows().zip(fields.skip(above)) {
             self.draw_field(frame, palette, mouse, row, field);
         }
     }
@@ -662,12 +674,13 @@ impl Settings {
         for (column, shown) in columns {
             let mut y = column.y;
             for index in shown {
-                if y + height(index) > column.bottom() {
+                // One that is too tall by itself is cut, not left out.
+                if y > column.y && y + height(index) > column.bottom() {
                     break;
                 }
                 let area = Rect {
                     y,
-                    height: height(index),
+                    height: height(index).min(column.bottom() - y),
                     ..column
                 };
                 self.draw_box(frame, palette, mouse, area, index);
@@ -942,6 +955,7 @@ pub fn show(app: &mut App, config: &Config) {
         app.focus = crate::ui::Focus::Music;
     }
     app.source = config.source;
+    app.player_lyrics = config.player_lyrics;
     app.track_action = config.track_action;
     app.music.hide(&config.library_hidden);
     app.mouse.enabled = config.mouse;

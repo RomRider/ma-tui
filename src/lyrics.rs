@@ -54,6 +54,27 @@ fn beside(app: &App) -> bool {
     app.side_lyrics && app.now_playing && app.panel_fits && app.layout == Layout::Panes
 }
 
+/// Whether the player is to show the line being sung. The panel has it too.
+fn in_player(app: &App) -> bool {
+    app.player_lyrics && app.layout == Layout::Panes && !beside(app)
+}
+
+/// The line being sung and the one after it, for the player. In a break there
+/// is only the next.
+pub(crate) fn in_brief(app: &App) -> [Option<&str>; 2] {
+    let playing = crate::chapters::playing_uri(&app.queue_details);
+    let side = app.lyrics.as_ref().filter(|side| side.uri == playing);
+    let Some(side) = side.filter(|_| in_player(app)) else {
+        return [None, None];
+    };
+    let text = |index: usize| side.cues.get(index).map(|cue| cue.text.as_str());
+    let started = side.cues.partition_point(|cue| cue.start <= app.elapsed);
+    [
+        transcript::current(&side.cues, app.elapsed).and_then(text),
+        text(started),
+    ]
+}
+
 /// Show or hide the lyrics: in the panel, or over the browser where there is no
 /// room for one.
 pub fn toggle(app: &mut App) -> Action {
@@ -90,9 +111,9 @@ pub fn forget_failure(app: &mut App) {
 /// for few, one after another, so those of skipped tracks would hold up the rest.
 const SETTLED: Duration = Duration::from_secs(2);
 
-/// The read the panel needs once another track plays, if any.
+/// The read the panel or the player needs once another track plays, if any.
 pub fn next(app: &mut App, now: Instant) -> Option<Action> {
-    if !beside(app) || !app.connected {
+    if !(beside(app) || in_player(app)) || !app.connected {
         return None;
     }
     let media = &app.queue_details["current_item"]["media_item"];
@@ -121,9 +142,12 @@ pub fn next(app: &mut App, now: Instant) -> Option<Action> {
     ask.then_some(Action::FollowLyrics { uri })
 }
 
-/// The line being sung, when the panel marks it.
+/// The line being sung, when it is marked somewhere.
 pub fn line(app: &App) -> Option<usize> {
-    let side = app.lyrics.as_ref().filter(|_| beside(app))?;
+    let side = app
+        .lyrics
+        .as_ref()
+        .filter(|_| beside(app) || in_player(app))?;
     transcript::current(&side.cues, app.elapsed)
 }
 

@@ -210,7 +210,7 @@ playback.
 | i in music/search | Details of a podcast, episode or audiobook: show notes, date, people, links; Esc closes |
 | t in details | Read the episode's transcript, when the server has one (Music Assistant 2.11); t again returns to the details |
 | End in a transcript | While that episode plays, follow playback again after scrolling by hand |
-| L | Lyrics of the playing track. In the `panes` layout they take the place of what comes next in the now playing panel, follow the music and change with the track; the wheel scrolls them and a click follows again. In a window too narrow for the panel, in the classic layout and from the item menu they open over the browser, where End follows again |
+| L | Lyrics of the playing track. In the `panes` layout they take the place of what comes next in the now playing panel, follow the music and change with the track; the wheel scrolls them and a click follows again. In a window too narrow for the panel, in the classic layout and from the item menu they open over the browser, where End follows again. With `player_lyrics = true` (**Lyrics in player** in the settings) the player of the `panes` layout shows the line being sung and the next one while the panel does not; that looks up the lyrics of every track that plays |
 | F | Toggle favourite on the now-playing item |
 | x in music/search | Select or deselect an available, playable track |
 | A in music/search | Choose Replace queue or Add to queue for selected tracks in displayed order |

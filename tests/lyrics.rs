@@ -491,3 +491,55 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     key(&mut app, KeyCode::Char('L'));
     assert!(app.now_playing && !screen(&mut app).contains("lyrics"));
 }
+
+#[test]
+fn the_player_shows_the_line_being_sung_and_the_next() {
+    use ma_tui::{config::Layout, lyrics};
+    let now = std::time::Instant::now();
+    let mut app = playing(URI, "track", 1.0);
+    app.layout = Layout::Panes;
+    app.focus = Focus::Music;
+    app.title = "Short title".into();
+    app.artist = "Someone".into();
+    let words = "[00:05.00]Sung first\n[00:10.00]Sung second\n[00:15.00]\n[00:30.00]Sung last";
+    let row = |app: &mut App, text: &str| {
+        let shown = screen(app);
+        let line = shown.lines().find(|line| line.contains(text));
+        line.map(|line| line.to_owned())
+    };
+
+    // Off, nothing is looked up. Neither is it in the other layout.
+    assert_eq!(lyrics::next(&mut app, now), None);
+    app.player_lyrics = true;
+    app.layout = Layout::Classic;
+    assert_eq!(lyrics::next(&mut app, now), None);
+    app.layout = Layout::Panes;
+    assert!(lyrics::next(&mut app, now).is_some());
+    answer(&mut app, URI, Ok(as_transcript(&json!([null, words]))));
+
+    // Before the first line and in a break there is only the next one.
+    let artist = row(&mut app, "Someone").unwrap();
+    assert!(artist.contains("Sung first"), "{artist}");
+    app.elapsed = 6.0;
+    assert_eq!(lyrics::line(&app), Some(0));
+    let title = row(&mut app, "Short title").unwrap();
+    assert!(title.contains("Sung first"), "{title}");
+    assert!(row(&mut app, "Someone").unwrap().contains("Sung second"));
+    app.elapsed = 20.0;
+    assert!(!row(&mut app, "Short title").unwrap().contains("Sung"));
+    assert!(row(&mut app, "Someone").unwrap().contains("Sung last"));
+    app.elapsed = 40.0;
+    assert!(row(&mut app, "Short title").unwrap().contains("Sung last"));
+
+    // The title needs its room first.
+    app.title = "A title that goes on and on ".repeat(4);
+    assert!(row(&mut app, "Sung").is_none());
+    app.title = "Short title".into();
+    // Another track does not get these, nor are they said twice.
+    let media = app.queue_details["current_item"]["media_item"].take();
+    assert!(row(&mut app, "Sung").is_none());
+    app.queue_details["current_item"]["media_item"] = media;
+    key(&mut app, KeyCode::Char('L'));
+    let shown = screen(&mut app);
+    assert_eq!(shown.matches("Sung last").count(), 1, "{shown}");
+}

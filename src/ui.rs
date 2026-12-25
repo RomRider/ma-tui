@@ -1204,6 +1204,8 @@ pub struct App {
     /// Whether that panel has the lyrics in place of what comes next, and
     /// whether it was only opened for them.
     pub side_lyrics: bool,
+    /// Whether the player shows the line being sung, from configuration.
+    pub player_lyrics: bool,
     pub panel_for_lyrics: bool,
     pub lyrics: Option<crate::lyrics::Side>,
     /// Whether the last window drawn had room for that panel.
@@ -1284,6 +1286,7 @@ impl Default for App {
             now_playing: false,
             now_playing_configured: false,
             side_lyrics: false,
+            player_lyrics: false,
             panel_for_lyrics: false,
             lyrics: None,
             panel_fits: true,

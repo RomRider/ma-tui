@@ -993,6 +993,37 @@ fn buttons(app: &App, width: u16) -> Vec<(&'static str, KeyCode, bool)> {
     buttons
 }
 
+/// The least columns a line of lyrics is worth showing in.
+const SUNG: usize = 20;
+
+/// The lyrics at the right of the title and the artist, as far as these leave
+/// room.
+fn draw_sung(frame: &mut Frame, app: &App, text: Rect, taken: [usize; 2]) {
+    // A gap before them, and a column off the border.
+    let room = taken.map(|taken| (text.width as usize).saturating_sub(taken + 4));
+    // The next line alone would pass for the one being sung.
+    if room[0] < SUNG {
+        return;
+    }
+    let styles = [app.palette.accent, app.palette.secondary];
+    for (row, line) in crate::lyrics::in_brief(app).into_iter().enumerate() {
+        let Some(line) = line.filter(|_| room[row] >= SUNG) else {
+            continue;
+        };
+        let line = ui::fit_columns(line, room[row]);
+        let width = ui::columns(&line) as u16;
+        frame.render_widget(
+            Paragraph::new(line).style(Style::default().fg(styles[row])),
+            Rect {
+                x: text.right() - width - 1,
+                y: text.y + row as u16,
+                width,
+                height: 1,
+            },
+        );
+    }
+}
+
 fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     app.mouse.add(area, Spot::Player);
     let palette = app.palette;
@@ -1150,19 +1181,16 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         }
         below = Line::from(row);
     }
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::styled(
-                format!("{} {track}", ui::transport(&state)),
-                Style::default()
-                    .fg(palette.accent)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Line::from(byline),
-            below,
-        ]),
-        text,
+    let track = Line::styled(
+        format!("{} {track}", ui::transport(&state)),
+        Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD),
     );
+    let byline = Line::from(byline);
+    let taken = [track.width(), byline.width()];
+    frame.render_widget(Paragraph::new(vec![track, byline, below]), text);
+    draw_sung(frame, app, text, taken);
 
     app.mouse
         .add(Rect { height: 1, ..text }, Spot::Key(KeyCode::Char(' ')));
