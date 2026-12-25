@@ -12,6 +12,8 @@ pub enum Spectrum {
     Braille,
     /// Eighth-height blocks: coarser, but drawn with characters every font has.
     Blocks,
+    /// Not at all, which leaves its room to the player and redraws less.
+    Off,
 }
 
 /// How the screen is arranged.

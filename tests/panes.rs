@@ -353,3 +353,22 @@ fn tab_reaches_the_library_and_leaves_the_open_page_alone() {
     ];
     assert_eq!(around(&mut app, KeyCode::Tab), found);
 }
+
+#[test]
+fn the_spectrum_can_be_turned_off() {
+    use ma_tui::config::Spectrum;
+    let analyzer = ma_tui::visualizer::Analyzer::new();
+    for layout in [Layout::Panes, Layout::Classic] {
+        let mut app = app();
+        app.layout = layout;
+        app.spectrum = Some(analyzer.clone());
+        assert!(app.shows_spectrum());
+        app.spectrum_style = Spectrum::Off;
+        assert!(!app.shows_spectrum());
+        let without = screen(&mut app, 130, 40);
+        // Nothing keeps the screen redrawing either.
+        assert!(!app.animating);
+        app.spectrum = None;
+        assert_eq!(screen(&mut app, 130, 40), without);
+    }
+}

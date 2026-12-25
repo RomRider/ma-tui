@@ -103,7 +103,7 @@ Non-secret settings live at `$XDG_CONFIG_HOME/ma-tui/config.toml` (mode 0600);
 `--config PATH` selects another file and `--init` creates one without overwriting
 an existing file. Keep `player_id` unchanged to retain the same Music Assistant
 speaker identity; `player_name` is what this computer advertises. `spectrum`
-(`braille` or `blocks`) and `album_art` (`auto`, `kitty`, `sixel`, `blocks` or
+(`braille`, `blocks` or `off`) and `album_art` (`auto`, `kitty`, `sixel`, `blocks` or
 `off`) choose how the player draws. `mpris = true` enables desktop player integration;
 `notifications = true` enables track notifications. Configurations and keyring
 entries from the former `local-matui`/`matui` names are still read while no current
@@ -268,7 +268,7 @@ delayed more than three seconds are dropped.
 
 The spectrum is part of the player whenever local audio is on and the terminal is
 tall enough. It is drawn in braille; set `spectrum = "blocks"` for a font without
-braille coverage. The bars analyze the audio MA-TUI itself is playing, aligned to
+braille coverage. `"off"` hides it. The bars analyze the audio MA-TUI itself is playing, aligned to
 when each sample is scheduled to be emitted — device buffering and acoustic
 latency are not measured. A remote speaker's audio never passes through this
 computer, so the strip names the playing speaker instead of inventing a display.

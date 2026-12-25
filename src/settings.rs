@@ -211,7 +211,7 @@ impl Settings {
             ),
             SPECTRUM => cycle(
                 &mut config.spectrum,
-                &[Spectrum::Braille, Spectrum::Blocks],
+                &[Spectrum::Braille, Spectrum::Blocks, Spectrum::Off],
                 forward,
             ),
             SOURCE => cycle(
@@ -334,6 +334,7 @@ impl Settings {
             SPECTRUM => match config.spectrum {
                 Spectrum::Braille => "braille",
                 Spectrum::Blocks => "blocks",
+                Spectrum::Off => "off",
             }
             .into(),
             SOURCE => match config.source {
@@ -365,7 +366,7 @@ impl Settings {
             NOTIFICATIONS => "Show a desktop notification when the track changes. Needs media keys on.",
             ARRANGEMENT => "Classic has the player on top. Panes has a library sidebar and the player at the bottom.",
             ART => "Automatic picks the best your terminal can draw. Blocks work in every terminal.",
-            SPECTRUM => "Braille is finer. Use blocks if your font has no braille characters.",
+            SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
