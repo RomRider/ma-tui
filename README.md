@@ -125,6 +125,8 @@ as `FLAC 96 kHz 24-bit stereo` or `MP3 320 kbps`. Failed and reconnecting
 states show a short fixed connection/output reason, never raw server or driver
 diagnostics.
 The bottom two hint lines name the keys for the focused pane and the transport.
+Set `key_hints = false` to leave a single status line there instead; menus and
+text fields still name their keys, and **?** lists the playback controls.
 
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently

@@ -841,6 +841,8 @@ pub struct App {
     pub artwork_area: Option<Rect>,
     /// How the spectrum is drawn, from configuration.
     pub spectrum_style: crate::config::Spectrum,
+    /// Name the keys at the bottom; off leaves one status line.
+    pub key_hints: bool,
     /// Set while drawing when the spectrum is on screen. It is driven by the
     /// audio rather than by state changes, so it needs frames of its own; the
     /// rest of the interface still costs nothing when nothing has changed.
@@ -895,6 +897,7 @@ impl Default for App {
             cell: None,
             artwork_area: None,
             spectrum_style: crate::config::Spectrum::default(),
+            key_hints: true,
             scrolling: false,
             animating: false,
         }
@@ -937,7 +940,8 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     } else {
         0
     };
-    let min_panes = 9 + (4 + strip).max(cover);
+    let message = message(app, area.width as usize);
+    let min_panes = 7 + message.lines().count() as u16 + (4 + strip).max(cover);
     let key_hints = hint_rows(
         app,
         area.width as usize,
@@ -949,7 +953,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         Constraint::Length(1),
         Constraint::Min(3),
         Constraint::Length(1),
-        Constraint::Length(2),
+        Constraint::Length(message.lines().count() as u16),
         Constraint::Length(key_hints.len() as u16),
     ])
     .split(area);
@@ -1021,16 +1025,46 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         crate::music::draw(frame, app, cols[1]);
     }
 
-    let message = if app.editing {
-        format!("Search: {}▏  [Enter: submit · Esc: cancel]", app.query)
-    } else {
-        format!("{}\n{}", app.status, app.audio_status)
-    };
     frame.render_widget(Paragraph::new(message), rows[5]);
     frame.render_widget(
         Paragraph::new(key_hints.join("\n")).style(Style::default().fg(palette.secondary)),
         rows[6],
     );
+}
+
+/// What the bottom of the screen says above the key hints. Without them it is
+/// one line: the status, local audio only when it is in trouble, and the key
+/// that lists the rest.
+fn message(app: &App, width: usize) -> String {
+    const MORE: &str = "? controls";
+    if app.editing {
+        let line = format!("Search: {}▏  [Enter: submit · Esc: cancel]", app.query);
+        return if app.key_hints { line + "\n " } else { line };
+    }
+    if app.key_hints {
+        return format!("{}\n{}", app.status, app.audio_status);
+    }
+    let state = app.audio_status.split(" · ").nth(1).unwrap_or_default();
+    let trouble = ["reconnecting", "recovering", "failed", "unknown"]
+        .iter()
+        .any(|word| state.starts_with(word));
+    let mut line = app.status.lines().next().unwrap_or_default().to_owned();
+    if trouble {
+        line = format!("{} · {line}", app.audio_status);
+    }
+    let used = Line::raw(line.as_str()).width();
+    // The status matters more than the reminder, so it is never cut for it.
+    if !takes_input(app) && used + 2 + MORE.len() <= width {
+        line.push_str(&" ".repeat(width - used - MORE.len()));
+        line.push_str(MORE);
+    }
+    line
+}
+
+/// Whether a menu, the details view or a text field has the keys, which work
+/// differently there.
+fn takes_input(app: &App) -> bool {
+    app.menu.is_some() || app.details.is_some() || app.music.filtering || app.editing
 }
 
 /// Keys for the focused pane, with transport controls when they are active.
@@ -1088,17 +1122,21 @@ const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) ch
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
 fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String> {
+    // Without hints, only a view with keys of its own still names them. The
+    // search field already does, on its own line.
+    if !app.key_hints && (!takes_input(app) || app.editing) {
+        return Vec::new();
+    }
     let mut rows = Vec::new();
-    let transport =
-        if app.menu.is_none() && app.details.is_none() && !app.music.filtering && !app.editing {
-            if app.chapters.current(&app.queue_details).is_empty() {
-                TRANSPORT_HINTS
-            } else {
-                CHAPTER_HINTS
-            }
+    let transport = if !takes_input(app) {
+        if app.chapters.current(&app.queue_details).is_empty() {
+            TRANSPORT_HINTS
         } else {
-            ""
-        };
+            CHAPTER_HINTS
+        }
+    } else {
+        ""
+    };
     for group in [hints(app), transport]
         .into_iter()
         .filter(|group| !group.is_empty())

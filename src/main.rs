@@ -390,6 +390,7 @@ async fn main() -> Result<()> {
             // never routes audio through this machine.
             spectrum: audio.as_ref().map(|_| spectrum.clone()),
             spectrum_style: config.spectrum,
+            key_hints: config.key_hints,
             renderer,
             local_endpoint: local_id.map(str::to_owned),
             ..App::default()

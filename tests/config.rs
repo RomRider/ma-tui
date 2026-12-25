@@ -71,3 +71,15 @@ fn invalid_output_buffer_frames_are_rejected() {
         );
     }
 }
+
+#[test]
+fn key_hints_are_shown_unless_turned_off() {
+    assert!(
+        config::Config::parse("player_id = 'test'")
+            .unwrap()
+            .key_hints
+    );
+    let cfg = config::Config::parse("player_id = 'test'\nkey_hints = false").unwrap();
+    let saved = toml::to_string_pretty(&cfg).unwrap();
+    assert!(!config::Config::parse(&saved).unwrap().key_hints);
+}
