@@ -190,6 +190,7 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
             "Music source",
             "Now playing panel",
             "Lyrics in player",
+            "Lyrics timing",
             "Key hints",
             "Mouse",
             "Ask before quitting",

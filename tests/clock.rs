@@ -72,4 +72,21 @@ fn a_position_counts_from_when_it_was_measured() {
     apply(&mut app, Update::Queue("p".into(), Ok(queue)));
     app.advance(now);
     assert!((app.elapsed - 60.9).abs() < 0.001, "{}", app.elapsed);
+
+    // The player is told to be playing later than its queue.
+    app.players[0].state = "idle".into();
+    let queue = Queue {
+        id: "q".into(),
+        details: json!({"state": "playing"}),
+        elapsed: 0.0,
+        measured: Some(now),
+        duration: 200.0,
+        ..Default::default()
+    };
+    apply(&mut app, Update::Queue("p".into(), Ok(queue)));
+    app.advance(now + Duration::from_millis(400));
+    assert!((app.elapsed - 0.4).abs() < 0.001, "{}", app.elapsed);
+    app.queue_details["state"] = json!("paused");
+    app.advance(now + Duration::from_secs(5));
+    assert!((app.elapsed - 0.4).abs() < 0.001, "{}", app.elapsed);
 }

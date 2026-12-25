@@ -362,7 +362,10 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         .details
         .as_ref()
         .filter(|details| crate::chapters::playing_uri(&app.queue_details) == details.uri)
-        .map(|_| app.elapsed);
+        .map(|details| match details.lyrics {
+            true => app.sung(),
+            false => app.elapsed,
+        });
     let Some(details) = &mut app.details else {
         return;
     };

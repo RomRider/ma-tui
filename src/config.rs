@@ -125,6 +125,9 @@ impl LibraryEntry {
     ];
 }
 
+/// The most lyrics can be moved, either way.
+pub const LYRICS_LEAD_MAX: i32 = 5000;
+
 /// Non-secret settings. Access tokens are read separately from MA_TUI_TOKEN.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -152,6 +155,9 @@ pub struct Config {
     pub now_playing: bool,
     /// Show the line being sung in the player, in the panes layout.
     pub player_lyrics: bool,
+    /// How much before its time a line of lyrics is marked. One that changes
+    /// just as it is sung seems late.
+    pub lyrics_lead_ms: i32,
     /// Ask before `q` quits.
     pub confirm_quit: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
@@ -183,6 +189,7 @@ impl Default for Config {
             key_hints: true,
             now_playing: false,
             player_lyrics: false,
+            lyrics_lead_ms: 300,
             confirm_quit: false,
             mouse: true,
             track_action: TrackAction::default(),
@@ -228,6 +235,9 @@ impl Config {
             .map_err(|_| anyhow::anyhow!("Invalid configuration TOML or unknown setting"))?;
         if value.volume > 100 {
             bail!("Volume must be between 0 and 100");
+        }
+        if !(-LYRICS_LEAD_MAX..=LYRICS_LEAD_MAX).contains(&value.lyrics_lead_ms) {
+            bail!("Lyrics lead must be between -5000 and 5000 milliseconds");
         }
         if value
             .output_buffer_frames

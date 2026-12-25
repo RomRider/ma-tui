@@ -2,6 +2,7 @@ use crate::{
     api::ApiClient,
     config::{
         AlbumArt, Config, Layout as Arrangement, LibraryEntry, Source, Spectrum, TrackAction,
+        LYRICS_LEAD_MAX,
     },
     mouse::{Mouse, Spot},
     theme::Palette,
@@ -37,11 +38,12 @@ pub const SPECTRUM: usize = 14;
 pub const SOURCE: usize = 15;
 pub const PANEL: usize = 16;
 pub const LYRICS: usize = 17;
-pub const HINTS: usize = 18;
-pub const MOUSE: usize = 19;
-pub const CONFIRM: usize = 20;
+pub const TIMING: usize = 18;
+pub const HINTS: usize = 19;
+pub const MOUSE: usize = 20;
+pub const CONFIRM: usize = 21;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 21;
+pub const LIBRARY: usize = 22;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -73,6 +75,7 @@ const LABELS: [&str; SAVE] = [
     "Music source",
     "Now playing panel",
     "Lyrics in player",
+    "Lyrics timing",
     "Key hints",
     "Mouse",
     "Ask before quitting",
@@ -261,6 +264,11 @@ impl Settings {
             ),
             PANEL => config.now_playing = !config.now_playing,
             LYRICS => config.player_lyrics = !config.player_lyrics,
+            TIMING => {
+                let step = if forward { 100 } else { -100 };
+                config.lyrics_lead_ms =
+                    (config.lyrics_lead_ms + step).clamp(-LYRICS_LEAD_MAX, LYRICS_LEAD_MAX);
+            }
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
             CONFIRM => config.confirm_quit = !config.confirm_quit,
@@ -415,6 +423,14 @@ impl Settings {
             .into(),
             PANEL => on_off(config.now_playing),
             LYRICS => on_off(config.player_lyrics),
+            TIMING => {
+                let seconds = f64::from(config.lyrics_lead_ms.abs()) / 1000.0;
+                match config.lyrics_lead_ms {
+                    0 => "as they are".into(),
+                    1.. => format!("{seconds:.1} s earlier"),
+                    _ => format!("{seconds:.1} s later"),
+                }
+            }
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
             CONFIRM => on_off(config.confirm_quit),
@@ -449,6 +465,7 @@ impl Settings {
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
             PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it. In the panes layout.",
             LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. L shows them all. In the panes layout.",
+            TIMING => "Move the marked line if it is late or early. A little earlier seems right to most. Right makes it earlier, left later.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
             CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
@@ -956,6 +973,7 @@ pub fn show(app: &mut App, config: &Config) {
     }
     app.source = config.source;
     app.player_lyrics = config.player_lyrics;
+    app.lyrics_lead = f64::from(config.lyrics_lead_ms) / 1000.0;
     app.track_action = config.track_action;
     app.music.hide(&config.library_hidden);
     app.mouse.enabled = config.mouse;

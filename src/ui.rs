@@ -249,6 +249,11 @@ impl App {
         Action::Seek(position)
     }
 
+    /// Where the lyrics are, which is a little ahead of the music.
+    pub(crate) fn sung(&self) -> f64 {
+        self.elapsed + self.lyrics_lead
+    }
+
     /// Whether the selected speaker reports that it is playing.
     fn playing(&self) -> bool {
         self.players.iter().any(|p| {
@@ -265,7 +270,10 @@ impl App {
             return;
         };
         self.elapsed_at = Some(now);
-        if !self.playing() || !self.elapsed.is_finite() {
+        // The queue can be known to play a moment before its player is. That
+        // moment would be missing until the queue is read again.
+        let playing = self.playing() || self.queue_details["state"] == "playing";
+        if !playing || !self.elapsed.is_finite() {
             return;
         }
         self.elapsed += now.saturating_duration_since(anchor).as_secs_f64();
@@ -1206,6 +1214,8 @@ pub struct App {
     pub side_lyrics: bool,
     /// Whether the player shows the line being sung, from configuration.
     pub player_lyrics: bool,
+    /// Seconds a line of lyrics is marked before its time.
+    pub lyrics_lead: f64,
     pub panel_for_lyrics: bool,
     pub lyrics: Option<crate::lyrics::Side>,
     /// Whether the last window drawn had room for that panel.
@@ -1287,6 +1297,7 @@ impl Default for App {
             now_playing_configured: false,
             side_lyrics: false,
             player_lyrics: false,
+            lyrics_lead: 0.0,
             panel_for_lyrics: false,
             lyrics: None,
             panel_fits: true,

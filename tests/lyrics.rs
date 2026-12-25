@@ -525,6 +525,17 @@ fn the_player_shows_the_line_being_sung_and_the_next() {
     let title = row(&mut app, "Short title").unwrap();
     assert!(title.contains("Sung first"), "{title}");
     assert!(row(&mut app, "Someone").unwrap().contains("Sung second"));
+    // A line can come before its time, or after it.
+    app.elapsed = 9.8;
+    app.lyrics_lead = 0.3;
+    assert_eq!(lyrics::line(&app), Some(1));
+    assert!(row(&mut app, "Short title")
+        .unwrap()
+        .contains("Sung second"));
+    app.elapsed = 10.1;
+    app.lyrics_lead = -0.3;
+    assert_eq!(lyrics::line(&app), Some(0));
+    app.lyrics_lead = 0.0;
     app.elapsed = 20.0;
     assert!(!row(&mut app, "Short title").unwrap().contains("Sung"));
     assert!(row(&mut app, "Someone").unwrap().contains("Sung last"));

@@ -146,7 +146,7 @@ fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
     let dim = Style::default().fg(palette.secondary);
     let parts = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
     let playing = crate::chapters::playing_uri(&app.queue_details).to_owned();
-    let elapsed = app.elapsed;
+    let elapsed = app.sung();
     let side = app.lyrics.as_mut().filter(|side| side.uri == playing);
     let timed = side.as_ref().is_some_and(|side| !side.cues.is_empty());
     let heading = match &side {

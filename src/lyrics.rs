@@ -68,9 +68,9 @@ pub(crate) fn in_brief(app: &App) -> [Option<&str>; 2] {
         return [None, None];
     };
     let text = |index: usize| side.cues.get(index).map(|cue| cue.text.as_str());
-    let started = side.cues.partition_point(|cue| cue.start <= app.elapsed);
+    let started = side.cues.partition_point(|cue| cue.start <= app.sung());
     [
-        transcript::current(&side.cues, app.elapsed).and_then(text),
+        transcript::current(&side.cues, app.sung()).and_then(text),
         text(started),
     ]
 }
@@ -148,7 +148,7 @@ pub fn line(app: &App) -> Option<usize> {
         .lyrics
         .as_ref()
         .filter(|_| beside(app) || in_player(app))?;
-    transcript::current(&side.cues, app.elapsed)
+    transcript::current(&side.cues, app.sung())
 }
 
 /// Open the lyrics of a track, or say why not. Returns the read to send.
