@@ -257,7 +257,9 @@ provider keeps bookmarks itself.
 
 Search covers tracks, albums, artists, playlists, radio, audiobooks and podcasts
 (up to 50 results per type). Album and playlist results open their tracks; artists
-open albums and a top-tracks folder. Provider folders can expose music outside
+open albums and a top-tracks folder. On Music Assistant
+2.11 and later, an artist of your library also has **Appears on**: the albums of others
+that a track of theirs in your library is on. Provider folders can expose music outside
 your saved library.
 
 Controls target the selected player. Group queue ownership is resolved separately
