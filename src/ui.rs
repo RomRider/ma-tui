@@ -373,6 +373,26 @@ impl App {
         }
     }
 
+    /// Whether the queue is shown for its own sake, over any page or results.
+    pub fn showing_queue(&self) -> bool {
+        self.focus == Focus::Queue || (self.focus == Focus::Players && self.over_queue)
+    }
+
+    /// Give the players the keys, and leave the rest of the screen as it is.
+    pub(crate) fn focus_players(&mut self) {
+        self.over_queue = self.showing_queue();
+        self.focus = Focus::Players;
+    }
+
+    /// Give the keys back to what is beside the players.
+    fn leave_players(&mut self) {
+        self.focus = if self.showing_queue() {
+            Focus::Queue
+        } else {
+            self.content
+        };
+    }
+
     /// The panes Tab goes through, in order.
     fn stops(&self) -> Vec<Focus> {
         if self.layout == crate::config::Layout::Classic {
@@ -669,7 +689,7 @@ impl App {
                 Action::None
             }
             KeyCode::Char('d') if key.modifiers.is_empty() => {
-                self.focus = Focus::Players;
+                self.focus_players();
                 Action::None
             }
             KeyCode::F(2) => Action::OpenSettings,
@@ -712,7 +732,10 @@ impl App {
                 } else {
                     1
                 };
-                self.focus = stops[(at.unwrap_or(0) + step) % stops.len()];
+                match stops[(at.unwrap_or(0) + step) % stops.len()] {
+                    Focus::Players => self.focus_players(),
+                    focus => self.focus = focus,
+                }
                 // Music and search share the right pane; the queue has its own.
                 if matches!(self.focus, Focus::Music | Focus::Search) {
                     self.content = self.focus;
@@ -727,7 +750,8 @@ impl App {
                         self.content = Focus::Music;
                     }
                     Focus::Music if !self.music.history.is_empty() => self.leave_page(),
-                    Focus::Library | Focus::Players => self.focus = self.content,
+                    Focus::Library => self.focus = self.content,
+                    Focus::Players => self.leave_players(),
                     _ => {}
                 }
                 Action::None
@@ -762,7 +786,8 @@ impl App {
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
-                    self.selected_id = Some(p.id.clone());
+                    let id = p.id.clone();
+                    self.selected_id = Some(id.clone());
                     self.queue.clear();
                     self.queue_filter.clear();
                     self.queue_id.clear();
@@ -772,9 +797,9 @@ impl App {
                     self.elapsed = 0.0;
                     self.elapsed_at = None;
                     self.duration = 0.0;
-                    self.focus = Focus::Music;
-                    self.content = Focus::Music;
-                    Action::Select(p.id.clone())
+                    // Another speaker is no reason to show anything else.
+                    self.leave_players();
+                    Action::Select(id)
                 } else {
                     Action::None
                 }
@@ -1013,6 +1038,8 @@ pub struct App {
     pub pending: Option<std::time::Instant>,
     pub audio_status: String,
     pub focus: Focus,
+    /// Whether the players took the keys from the queue, which stays on screen.
+    pub over_queue: bool,
     pub player_cursor: usize,
     pub queue_cursor: usize,
     pub search_cursor: usize,
@@ -1112,6 +1139,7 @@ impl Default for App {
             pending: None,
             audio_status: "Local audio · disabled".into(),
             focus: Focus::Players,
+            over_queue: false,
             player_cursor: 0,
             queue_cursor: 0,
             search_cursor: 0,

@@ -809,7 +809,8 @@ fn d_goes_to_the_players_and_escape_returns() {
             press(&mut app, KeyCode::Char('d'));
             assert!(app.focus == Focus::Players && app.content == content);
             press(&mut app, KeyCode::Esc);
-            assert!(app.focus == content);
+            // The queue is still what is on screen, if it was.
+            assert!(app.focus == from);
             // Enter selects the highlighted speaker.
             press(&mut app, KeyCode::Char('d'));
             press(&mut app, KeyCode::End);
@@ -870,4 +871,50 @@ fn back_from_a_search_result_leads_to_the_results() {
             assert!(results(&app));
         }
     }
+}
+
+#[test]
+fn choosing_a_player_leaves_the_rest_of_the_screen_alone() {
+    let mut app = app(Layout::Panes);
+    let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
+    app.results = vec![TrackView {
+        title: "Found".into(),
+        ..Default::default()
+    }];
+    let choose = |app: &mut App, name: &str| {
+        let action = send(app, name, CLICK);
+        assert!(matches!(action, Some(Action::Select(_))));
+        app.queue = vec![TrackView {
+            title: "Its queue".into(),
+            ..Default::default()
+        }];
+        screen(app).join("\n")
+    };
+    // An open page, then search results, stay where they are.
+    let shown = choose(&mut app, "Speaker two");
+    assert!(shown.contains("Recent ") && !shown.contains("Its queue"));
+    assert!(app.focus == Focus::Music);
+    (app.focus, app.content) = (Focus::Search, Focus::Search);
+    let shown = choose(&mut app, "Speaker one");
+    assert!(shown.contains("Found") && !shown.contains("Its queue"));
+    assert!(app.focus == Focus::Search);
+
+    // The queue stays too, and then shows that of the new player.
+    app.focus = Focus::Queue;
+    let shown = choose(&mut app, "Speaker two");
+    assert!(shown.contains("Its queue") && !shown.contains("Found"));
+    assert!(app.focus == Focus::Queue);
+
+    // Nothing moves while the players only have the keys, either.
+    use crossterm::event::{KeyCode, KeyEvent};
+    let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    press(&mut app, KeyCode::Char('d'));
+    assert!(app.focus == Focus::Players);
+    assert!(screen(&mut app).join("\n").contains("Its queue"));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Queue);
+    // And the queue can still be put away from there.
+    press(&mut app, KeyCode::Char('d'));
+    send(&mut app, "F4", CLICK);
+    assert!(app.focus == Focus::Search && !app.showing_queue());
 }

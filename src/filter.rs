@@ -154,7 +154,7 @@ impl App {
         let at_home = self.music.page.target == Target::Home;
         let searching = [self.focus, self.content].contains(&Focus::Search);
         let library = matches!(self.music.page.target, Target::Library { .. });
-        let focus = if self.focus == Focus::Queue {
+        let focus = if self.showing_queue() {
             Focus::Queue
         } else if searching {
             Focus::Search

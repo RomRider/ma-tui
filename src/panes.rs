@@ -54,7 +54,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let wide = area.width - panel >= WIDE;
     let side = wide && (!at_home || searching || covered);
     if top > 0 {
-        let queue = !covered && (app.focus == Focus::Queue || (at_home && !searching));
+        let queue = !covered && (app.showing_queue() || (at_home && !searching));
         draw_top(frame, app, rows[0], queue, wide);
     }
     let columns = Layout::horizontal([
@@ -78,7 +78,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             crate::details::draw(frame, app, inner);
         }
         back(app, columns[1], Spot::Back);
-    } else if app.focus == Focus::Queue && !side {
+    } else if app.showing_queue() && !side {
         draw_queue(frame, app, columns[1], !at_home);
     } else if searching {
         draw_search(frame, app, columns[1]);
