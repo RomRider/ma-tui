@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 const TITLE: &str = "Keys";
 /// The key of the line that leads to the playback controls.
-const CONTROLS: &str = "F6";
+const CONTROLS: &str = "M";
 
 type Keys = &'static [(&'static str, &'static str)];
 
@@ -117,7 +117,7 @@ pub(crate) fn key(app: &mut App, key: KeyEvent) -> Option<Action> {
             let controls = menu.selected()?.label.starts_with(CONTROLS);
             app.menu = controls.then(|| Menu::new(app));
         }
-        KeyCode::F(6) => app.menu = Some(Menu::new(app)),
+        KeyCode::Char('M') if !menu.filtering => app.menu = Some(Menu::new(app)),
         KeyCode::Char('?') if !menu.filtering => app.menu = None,
         _ => return None,
     }

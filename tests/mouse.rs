@@ -645,7 +645,7 @@ fn a_track_leads_to_its_album_and_artists_from_every_menu() {
         ));
         app.selected_id = Some(app.players[0].id.clone());
         app.focus = Focus::Queue;
-        app.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
         assert_eq!(links(&app), all);
         app.menu = None;
 
@@ -762,7 +762,7 @@ fn help_lists_the_keys_without_a_server_and_leads_to_the_controls() {
     use crossterm::event::{KeyCode, KeyEvent};
     let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
     let title = |app: &App| app.menu.as_ref().map(|menu| menu.title.clone());
-    let (help, controls) = (KeyCode::Char('?'), KeyCode::F(6));
+    let (help, controls) = (KeyCode::Char('?'), KeyCode::Char('M'));
     for layout in [Layout::Classic, Layout::Panes] {
         let mut app = app(layout);
         app.connected = false;
@@ -791,6 +791,14 @@ fn help_lists_the_keys_without_a_server_and_leads_to_the_controls() {
         assert!(app.menu.is_none());
         press(&mut app, controls);
         assert_eq!(title(&app), from_help);
+        // It is a letter like any other once something is being typed.
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, controls);
+        assert_eq!(app.menu.as_ref().unwrap().filter, "M");
+        app.menu = None;
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, controls);
+        assert!(app.menu.is_none() && app.query == "M");
     }
 }
 

@@ -89,7 +89,7 @@ fn bookmarks_are_offered_only_where_the_server_has_them() {
 #[test]
 fn a_bookmark_is_saved_in_the_playing_copy_at_the_position_shown() {
     let mut app = app("audiobook");
-    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Char('M'));
     assert_eq!(
         choose(&mut app, "Bookmark this position (12:34)…"),
         Action::None
@@ -116,13 +116,13 @@ fn a_bookmark_is_saved_in_the_playing_copy_at_the_position_shown() {
 #[test]
 fn a_bookmark_without_a_name_is_called_by_its_time() {
     let mut app = app("audiobook");
-    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Char('M'));
     choose(&mut app, "Bookmark this position (12:34)…");
     assert!(matches!(
         key(&mut app, KeyCode::Enter),
         Action::SetBookmark { name, .. } if name == "12:34"
     ));
-    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Char('M'));
     choose(&mut app, "Bookmark this position (12:34)…");
     app.menu.as_mut().unwrap().prompt.as_mut().unwrap().value = "x".repeat(201);
     assert_eq!(key(&mut app, KeyCode::Enter), Action::None);
@@ -154,7 +154,7 @@ fn only_the_playing_copys_bookmarks_are_kept_clean_and_in_order() {
 }
 
 fn list(app: &mut App, result: Result<Vec<Bookmark>, String>) {
-    key(app, KeyCode::F(6));
+    key(app, KeyCode::Char('M'));
     assert_eq!(
         choose(app, "Show bookmarks…"),
         Action::LoadBookmarks {

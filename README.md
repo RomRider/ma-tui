@@ -62,7 +62,7 @@ ma-tui --setup         # Edit connection/login and local speaker settings
 ma-tui --demo          # Offline preview; never connects or opens audio
 ```
 
-Press **F2** for the settings and **? / F1** for the list of keys, and **F6** for playback controls. Set the
+Press **F2** for the settings and **? / F1** for the list of keys, and **M** for the menu of playback controls. Set the
 server URL, speaker name and audio output, then select **Test connection and
 save**. Once there is a login, leaving the credentials empty keeps it, and saving
 the other settings does not need the server. The settings screen takes either a Music Assistant username/password or a
@@ -176,7 +176,7 @@ the library, and opens **Add to playlist…** for editable playlists. Press **P*
 an item to open its full playback menu, including album, playlist and podcast
 operations or marking an episode or audiobook played. A track's menu also opens
 its **Lyrics**, and **Go to** its album or one of its artists. The playing item has
-the same entries under **F6**, or with a right click on the player. Browsing does not start
+the same entries under **M**, or with a right click on the player. Browsing does not start
 playback.
 
 | Key | Action |
@@ -222,7 +222,7 @@ playback.
 | c in queue | Clear the active queue and stop playback |
 | Shift-J / Shift-K in queue | Move item down/up |
 | ? / F1 | List the keys; **/** filters them |
-| F6 | Open playback/player controls |
+| M | Open the menu of playback/player controls |
 | F2 | Settings; playback goes on |
 | r | Reload the music listing, or refresh player/queue state |
 | q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: **y** or Enter quits, **n** or Esc stays |

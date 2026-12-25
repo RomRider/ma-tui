@@ -149,7 +149,7 @@ fn a_late_picker_never_replaces_another_menu_or_answers_another_book() {
     let mut app = connected();
     app.chapter_picker = Some("library://audiobook/1".into());
     app.key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::F(6),
+        crossterm::event::KeyCode::Char('M'),
         crossterm::event::KeyModifiers::NONE,
     ));
     let title = app.menu.as_ref().map(|menu| menu.title.clone());

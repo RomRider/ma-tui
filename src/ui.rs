@@ -697,7 +697,7 @@ impl App {
                 crate::help::open(self);
                 Action::None
             }
-            KeyCode::F(6) => {
+            KeyCode::Char('M') => {
                 self.menu = Some(crate::controls::Menu::new(self));
                 Action::None
             }
@@ -1409,9 +1409,9 @@ fn hints(app: &App) -> &'static str {
     }
 }
 
-const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · F6 controls · ? help";
+const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
 /// The same keys while the playing item has chapters to move between.
-const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · F6 controls · ? help";
+const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
 
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
