@@ -793,3 +793,28 @@ fn help_lists_the_keys_without_a_server_and_leads_to_the_controls() {
         assert_eq!(title(&app), from_help);
     }
 }
+
+#[test]
+fn d_goes_to_the_players_and_escape_returns() {
+    use crossterm::event::{KeyCode, KeyEvent};
+    let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    for layout in [Layout::Classic, Layout::Panes] {
+        for from in [Focus::Music, Focus::Search, Focus::Queue] {
+            let mut app = app(layout);
+            app.focus = from;
+            if from != Focus::Queue {
+                app.content = from;
+            }
+            let content = app.content;
+            press(&mut app, KeyCode::Char('d'));
+            assert!(app.focus == Focus::Players && app.content == content);
+            press(&mut app, KeyCode::Esc);
+            assert!(app.focus == content);
+            // Enter selects the highlighted speaker.
+            press(&mut app, KeyCode::Char('d'));
+            press(&mut app, KeyCode::End);
+            let last = app.players.last().unwrap().id.clone();
+            assert!(press(&mut app, KeyCode::Enter) == Action::Select(last));
+        }
+    }
+}

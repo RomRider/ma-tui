@@ -633,6 +633,10 @@ impl App {
                 self.focus = Focus::Queue;
                 Action::None
             }
+            KeyCode::Char('d') if key.modifiers.is_empty() => {
+                self.focus = Focus::Players;
+                Action::None
+            }
             KeyCode::F(2) => Action::OpenSettings,
             KeyCode::Char('?') | KeyCode::F(1) => {
                 crate::help::open(self);
@@ -688,7 +692,7 @@ impl App {
                         self.content = Focus::Music;
                     }
                     Focus::Music if !self.music.history.is_empty() => self.music.back(),
-                    Focus::Library => self.focus = self.content,
+                    Focus::Library | Focus::Players => self.focus = self.content,
                     _ => {}
                 }
                 Action::None

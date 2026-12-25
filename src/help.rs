@@ -20,6 +20,7 @@ const KEYS: [(&str, Keys); 5] = [
             ("F3  b", "Library"),
             ("F4", "Queue"),
             ("F5  Ctrl-F", "Filter the list"),
+            ("d", "Players"),
             ("/", "Search"),
             ("Tab  Shift-Tab", "Next or previous pane"),
             ("Up  Down  j  k", "Move in the list"),
