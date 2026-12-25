@@ -336,7 +336,11 @@ async fn main() -> Result<()> {
     };
     // Kept from one round to the next while its settings stay the same, so that
     // changing others does not interrupt the music.
-    let mut speaker: Option<(ma_tui::audio::AudioHandle, ma_tui::visualizer::Analyzer)> = None;
+    let mut speaker: Option<(
+        ma_tui::audio::AudioHandle,
+        ma_tui::visualizer::Analyzer,
+        ma_tui::single::Claim,
+    )> = None;
     let mut selected: Option<String> = None;
     loop {
         let token_value = &token;
@@ -351,7 +355,11 @@ async fn main() -> Result<()> {
             }
         });
         let local = (args.local || config.local_playback) && !args.remote_only;
-        if speaker.is_none() && local {
+        let claim = match speaker.is_none() && local {
+            true => ma_tui::single::claim(&config.player_id).await,
+            false => None,
+        };
+        if let Some(claim) = claim {
             // The visualizer analyzes only what this endpoint plays.
             let spectrum = ma_tui::visualizer::Analyzer::new();
             let audio = ma_tui::audio::start(
@@ -368,7 +376,7 @@ async fn main() -> Result<()> {
                 },
                 Some(std::sync::Arc::new(spectrum.clone())),
             )?;
-            speaker = Some((audio, spectrum));
+            speaker = Some((audio, spectrum, claim));
         }
         // The server says when something changed; polling is the safety net.
         let (events, stream) = match ma_tui::events::Events::start(&config.server, token_value) {
@@ -381,8 +389,11 @@ async fn main() -> Result<()> {
         let requests = controller.requests.clone();
         let refresh = controller.requests.clone();
         let selection = controller.selection.clone();
-        let audio_status = speaker.as_ref().map(|(audio, _)| audio.status.clone());
-        let local_id = if speaker.is_some() {
+        // Another copy already is this speaker, which this one still controls.
+        let elsewhere = local && speaker.is_none();
+        let mut tell = elsewhere;
+        let audio_status = speaker.as_ref().map(|(audio, ..)| audio.status.clone());
+        let local_id = if local {
             Some(config.player_id.as_str())
         } else {
             None
@@ -390,7 +401,7 @@ async fn main() -> Result<()> {
         let mut app = App {
             // Only real device output produces samples; a remote speaker
             // never routes audio through this machine.
-            spectrum: speaker.as_ref().map(|(_, spectrum)| spectrum.clone()),
+            spectrum: speaker.as_ref().map(|(_, spectrum, _)| spectrum.clone()),
             // The library is where browsing starts when it has a pane.
             focus: match config.layout {
                 ma_tui::config::Layout::Classic => ui::Focus::Players,
@@ -398,6 +409,7 @@ async fn main() -> Result<()> {
             },
             renderer,
             local_endpoint: local_id.map(str::to_owned),
+            speaker_elsewhere: elsewhere,
             ..App::default()
         };
         ma_tui::settings::show(&mut app, &config);
@@ -470,6 +482,12 @@ async fn main() -> Result<()> {
                         changed = true;
                     }
                 }
+                // Connecting says something of its own, so this comes after it.
+                if tell && app.connected {
+                    app.status = ui::ELSEWHERE.into();
+                    tell = false;
+                    changed = true;
+                }
                 if let Some(status) = &audio_status {
                     let status = status.borrow();
                     let line = ma_tui::presentation::local_audio_status_line(
@@ -477,10 +495,7 @@ async fn main() -> Result<()> {
                         &status.detail,
                         &app.queue_details,
                     );
-                    if line != app.audio_status {
-                        app.audio_status = line;
-                        changed = true;
-                    }
+                    changed |= app.local_audio(line, std::time::Instant::now());
                 }
                 if let (Some(state), Some(commands)) =
                     (mpris_state.as_mut(), mpris_commands.as_mut())
@@ -531,7 +546,7 @@ async fn main() -> Result<()> {
                 *new_token == token && ma_tui::settings::same_speaker(&config, new)
             });
         if !keep {
-            if let Some((audio, _)) = speaker.take() {
+            if let Some((audio, _, _claim)) = speaker.take() {
                 // One that only changes its settings is back in a moment, and
                 // what it was playing goes on.
                 if next.is_some() {

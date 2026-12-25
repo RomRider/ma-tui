@@ -456,6 +456,27 @@ impl App {
         }
     }
 
+    /// Take the state of the local speaker. A connection that is back at once is
+    /// not worth a message nobody can read. Reports whether anything changed.
+    pub fn local_audio(&mut self, line: String, now: std::time::Instant) -> bool {
+        const BRIEF: std::time::Duration = std::time::Duration::from_secs(2);
+        let state = line.split(" · ").nth(1).unwrap_or_default();
+        match state {
+            "reconnecting" | "recovering" => {
+                let since = *self.audio_lost.get_or_insert(now);
+                if now.saturating_duration_since(since) < BRIEF {
+                    return false;
+                }
+            }
+            // On the way back, but not there yet.
+            "connecting" => {}
+            _ => self.audio_lost = None,
+        }
+        let changed = line != self.audio_status;
+        self.audio_status = line;
+        changed
+    }
+
     /// Pasted text never becomes shortcuts, field navigation or submission.
     pub fn paste(&mut self, text: &str) {
         if let Some(settings) = &mut self.settings {
@@ -1007,6 +1028,10 @@ pub struct App {
     /// Persistent identity of MA-TUI's own endpoint, for explaining an empty
     /// visualizer when a different speaker is selected.
     pub local_endpoint: Option<String>,
+    /// Whether that endpoint is another running copy of MA-TUI, not this one.
+    pub speaker_elsewhere: bool,
+    /// Since when local audio has been without its connection.
+    pub audio_lost: Option<std::time::Instant>,
     pub content: Focus,
     pub menu: Option<crate::controls::Menu>,
     pub queue_id: String,
@@ -1115,6 +1140,8 @@ impl Default for App {
             spectrum: None,
             visualizer: crate::visualizer::Meter::default(),
             local_endpoint: None,
+            speaker_elsewhere: false,
+            audio_lost: None,
             content: Focus::Music,
             menu: None,
             queue_id: String::new(),
@@ -1331,6 +1358,10 @@ fn message(app: &App, width: usize) -> String {
     line
 }
 
+/// Said once by a copy that leaves the speaker to one already running.
+pub const ELSEWHERE: &str =
+    "Another MA-TUI is running and plays the music; this one is a remote control";
+
 /// The status, with local audio before it only when that is in trouble.
 pub(crate) fn status_line(app: &App) -> String {
     let state = app.audio_status.split(" · ").nth(1).unwrap_or_default();
@@ -1339,7 +1370,17 @@ pub(crate) fn status_line(app: &App) -> String {
         .any(|word| state.starts_with(word));
     let line = app.status.lines().next().unwrap_or_default().to_owned();
     if trouble {
-        return format!("{} · {line}", app.audio_status);
+        // What it is and why, without the format of the file, which begins with
+        // the name of a codec in capitals.
+        let mut parts: Vec<_> = app.audio_status.split(" · ").collect();
+        parts.truncate(3);
+        if parts.len() > 2 && !parts[2].starts_with(|c: char| c.is_ascii_lowercase()) {
+            parts.pop();
+        }
+        if !line.is_empty() {
+            parts.push(&line);
+        }
+        return parts.join(" · ");
     }
     line
 }

@@ -199,11 +199,15 @@ impl Menu {
     /// Whether to quit. What was asked for is what Enter does here: nothing is
     /// lost by it.
     pub(crate) fn quit(app: &App) -> Self {
-        let playing = app.local_endpoint.as_deref().is_some_and(|endpoint| {
-            app.players.iter().any(|player| {
-                player.state == "playing" && crate::presentation::matches_endpoint(player, endpoint)
-            })
-        });
+        let own = app.local_endpoint.as_deref();
+        let playing = own
+            .filter(|_| !app.speaker_elsewhere)
+            .is_some_and(|endpoint| {
+                app.players.iter().any(|player| {
+                    player.state == "playing"
+                        && crate::presentation::matches_endpoint(player, endpoint)
+                })
+            });
         let quit = if playing {
             "Quit (y) · stops the music on this computer"
         } else {

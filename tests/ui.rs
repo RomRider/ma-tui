@@ -1136,6 +1136,15 @@ fn the_bottom_is_one_status_line_without_key_hints() {
     app.audio_status = "Local audio · reconnecting · connection lost".into();
     let last = screen(&mut app, 110, 30).pop().unwrap();
     assert!(last.contains("connection lost · Connected"), "{last}");
+    app.audio_status += " · OPUS 48 kHz 16-bit stereo";
+    app.status.clear();
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    let text = last.split("  ").next().unwrap();
+    assert_eq!(text, "Local audio · reconnecting · connection lost");
+    app.audio_status = "Local audio · failed · OPUS 48 kHz".into();
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    assert!(last.starts_with("Local audio · failed  "), "{last}");
+    app.audio_status = "Local audio · reconnecting · connection lost".into();
     app.status = "e".repeat(60);
     let last = screen(&mut app, 110, 30).pop().unwrap();
     assert!(last.contains(&app.status) && !last.contains("? help"));
@@ -1207,4 +1216,27 @@ fn the_search_field_keeps_its_text_until_it_is_cleared() {
     press(KeyCode::Char('/'), none);
     let (_, query, editing) = press(KeyCode::Char('u'), KeyModifiers::CONTROL);
     assert!(query.is_empty() && editing);
+}
+
+#[test]
+fn a_brief_loss_of_the_local_connection_is_not_mentioned() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let at = |ms: u64| now + Duration::from_millis(ms);
+    let lost = "Local audio · reconnecting · connection lost";
+    let mut app = ui::App::default();
+    assert!(app.local_audio("Local audio · connected".into(), now));
+    assert!(!app.local_audio(lost.into(), at(100)));
+    assert!(!app.local_audio(lost.into(), at(1900)));
+    assert_eq!(app.audio_status, "Local audio · connected");
+    // Back in time, so the next one starts from the beginning.
+    assert!(!app.local_audio("Local audio · connected".into(), at(2000)));
+    assert!(!app.local_audio(lost.into(), at(3000)));
+    // Attempts in between do not put it off.
+    app.local_audio("Local audio · connecting".into(), at(4000));
+    assert!(app.local_audio(lost.into(), at(5100)));
+    assert_eq!(app.audio_status, lost);
+    // Giving up is said at once.
+    app.local_audio("Local audio · connected".into(), at(6000));
+    assert!(app.local_audio("Local audio · failed".into(), at(6001)));
 }
