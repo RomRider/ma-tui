@@ -657,3 +657,50 @@ fn a_track_leads_to_its_album_and_artists_from_every_menu() {
         assert!(app.menu.is_none());
     }
 }
+
+#[test]
+fn the_filter_label_starts_and_clears_a_filter_and_clicks_hit_what_is_shown() {
+    let mut app = app(Layout::Panes);
+    app.focus = Focus::Queue;
+    send(&mut app, "F5 Filter", CLICK);
+    assert!(app.narrowing);
+    app.paste("1");
+    let all = app.queue.len();
+    let left = app.visible(Focus::Queue);
+    assert!(!left.is_empty() && left.len() < all);
+    // A click ends typing and selects the row under it.
+    let target = left[1];
+    let title = app.queue[target].title.clone();
+    send(&mut app, &title, CLICK);
+    assert!(!app.narrowing && app.queue_cursor == target);
+    // The wheel goes by what is shown.
+    send(&mut app, &title, MouseEventKind::ScrollDown);
+    assert_eq!(app.queue_cursor, *left.get(4).or(left.last()).unwrap());
+    send(&mut app, "Filter: 1", CLICK);
+    assert!(app.filter(Focus::Queue).is_empty());
+
+    // A library listing is filtered by the server, also when it is cleared.
+    let target = |search: Option<&str>| Target::Library {
+        kind: ma_tui::music::Kind::Tracks,
+        offset: 0,
+        favorite: false,
+        search: search.map(Into::into),
+        order: ma_tui::music::Order::Name,
+    };
+    let _ = app.music.navigate(target(None), "Tracks".into());
+    let row =
+        json!({"name": "One", "item_id": "1", "provider": "library", "uri": "library://track/1"});
+    let generation = app.music.generation;
+    app.music
+        .apply(generation, Ok((vec![Media::parse(&row, "track")], None)));
+    app.focus = Focus::Music;
+    send(&mut app, "F5 Filter", CLICK);
+    assert!(app.music.filtering && !app.narrowing);
+    app.music.filtering = false;
+    let _ = app.music.replace(target(Some("one")));
+    let generation = app.music.generation;
+    app.music
+        .apply(generation, Ok((vec![Media::parse(&row, "track")], None)));
+    let action = send(&mut app, "Filter ✕", CLICK);
+    assert!(matches!(action, Some(Action::Browse { target: found, .. }) if found == target(None)));
+}

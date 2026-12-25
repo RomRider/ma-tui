@@ -196,6 +196,8 @@ struct Rows<'a> {
     header: Vec<&'static str>,
     widths: Vec<Constraint>,
     rows: Vec<Row<'a>>,
+    /// The index of each row in the whole list, which is what `cursor` is.
+    among: Vec<usize>,
     cursor: usize,
     focused: bool,
 }
@@ -212,7 +214,10 @@ impl Rows<'_> {
         };
         let mut state = TableState::default()
             .with_offset(app.mouse.offset(self.pane, len, body.height as usize))
-            .with_selected((!self.rows.is_empty()).then(|| self.cursor.min(self.rows.len() - 1)));
+            .with_selected((len > 0).then(|| {
+                let at = self.among.partition_point(|index| *index < self.cursor);
+                at.min(len - 1)
+            }));
         let mut table = Table::new(self.rows, self.widths)
             .column_spacing(2)
             .row_highlight_style(cursor_style(palette, self.focused));
@@ -226,7 +231,8 @@ impl Rows<'_> {
             );
         }
         frame.render_stateful_widget(table, area, &mut state);
-        app.mouse.list(self.pane, body, state.offset(), 1, len);
+        app.mouse.scrolled(self.pane, state.offset());
+        app.mouse.some(self.pane, body, state.offset(), &self.among);
     }
 }
 
@@ -261,6 +267,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
                 .iter()
                 .map(|item| Row::new([item.title.as_str()]))
                 .collect(),
+            among: (0..home.items.len()).collect(),
             cursor: home.cursor,
             focused,
         }
@@ -305,6 +312,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
             Constraint::Length(4),
         ],
         rows: rows.collect(),
+        among: (0..app.players.len()).collect(),
         cursor: app.player_cursor,
         focused,
     };
@@ -394,11 +402,94 @@ fn notice(frame: &mut Frame, area: Rect, palette: Palette, text: &str) {
     );
 }
 
+const NO_MATCH: &str = "Nothing matches the filter. Esc clears it.";
+
+/// How many rows a pane has, and how many of them its filter leaves.
+fn count(app: &App, focus: Focus, shown: usize, all: usize) -> String {
+    if app.filter(focus).is_empty() {
+        all.to_string()
+    } else {
+        format!("{shown} of {all}")
+    }
+}
+
+/// The filter of a pane at the right of its top border: what it is, or how to
+/// start one where the title leaves room to say so.
+fn filter_label(frame: &mut Frame, app: &App, area: Rect, pane: Pane, focused: bool) {
+    let focus = match pane {
+        Pane::Queue => Focus::Queue,
+        Pane::Search => Focus::Search,
+        _ => Focus::Music,
+    };
+    if area.width < 12 || area.height == 0 {
+        return;
+    }
+    let row = area.y;
+    let right = area.right() - 1;
+    let free = (area.x + 1..right)
+        .rev()
+        .take_while(|x| frame.buffer_mut()[(*x, row)].symbol() == "─")
+        .count();
+    let typing = app.narrowing && focused;
+    let filter = app.filter(focus);
+    let searched = pane == Pane::Music
+        && matches!(
+            app.music.page.target,
+            Target::Library {
+                search: Some(_),
+                ..
+            }
+        );
+    let label = if typing || !filter.is_empty() {
+        // The filter matters more than the end of a long title.
+        let room = free.max(24).min(area.width as usize - 2);
+        let cursor = if typing { "▏" } else { "" };
+        let around = ui::columns("  Filter:  ✕ ") + cursor.len().min(1);
+        // What was typed last is what one wants to see.
+        let mut text = filter;
+        while ui::columns(text) > room.saturating_sub(around) {
+            let mut rest = text.chars();
+            rest.next();
+            text = rest.as_str();
+        }
+        format!(" Filter: {text}{cursor} ✕ ")
+    } else if searched {
+        " Filter ✕ ".into()
+    } else {
+        " F5 Filter ".into()
+    };
+    let width = ui::columns(&label);
+    if !typing && filter.is_empty() && free < width + 1 {
+        return;
+    }
+    let palette = app.palette;
+    let colour = if focused || !filter.is_empty() || searched {
+        palette.accent
+    } else {
+        palette.secondary
+    };
+    let place = Rect {
+        x: right - (width as u16).min(area.width - 2),
+        y: row,
+        width: (width as u16).min(area.width - 2),
+        height: 1,
+    };
+    frame.render_widget(
+        Paragraph::new(label).style(Style::default().fg(colour)),
+        place,
+    );
+    app.mouse.add(place, Spot::Filter(pane));
+}
+
 fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let palette = app.palette;
     let focused = app.focus == Focus::Queue;
     app.mouse.add(area, Spot::Pane(Pane::Queue));
-    let mut title = format!("Queue · {}", app.queue.len());
+    let among = app.visible(Focus::Queue);
+    let mut title = format!(
+        "Queue · {}",
+        count(app, Focus::Queue, among.len(), app.queue.len())
+    );
     if covers {
         title = format!("{BACK} · {title}");
         back(app, area, Spot::Browser);
@@ -408,6 +499,10 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     if app.queue.is_empty() {
         let text = "Nothing queued. Open something from the library, or press / to search.";
         return notice(frame, area, palette, text);
+    }
+    filter_label(frame, app, outer, Pane::Queue, focused);
+    if among.is_empty() {
+        return notice(frame, area, palette, NO_MATCH);
     }
     let playing = app.queue_details["current_item"]["queue_item_id"]
         .as_str()
@@ -422,7 +517,8 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     if shown == Shown::Code {
         room = room.saturating_sub(CODE as usize + 2);
     }
-    let rows = app.queue.iter().enumerate().map(|(index, track)| {
+    let rows = among.iter().map(|&index| {
+        let track = &app.queue[index];
         let current = !playing.is_empty() && track.id == playing;
         let number = if current {
             "▶".into()
@@ -473,6 +569,7 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
         header,
         widths,
         rows: rows.collect(),
+        among: among.clone(),
         pane: Pane::Queue,
         cursor: app.queue_cursor,
         focused,
@@ -542,6 +639,13 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
         );
     }
     let panels = app.search_panels();
+    if panels.is_empty() {
+        back(app, area, Spot::Browser);
+        let title = format!("{BACK} · Results · 0 of {}", app.results.len());
+        let inner = pane(frame, area, app.palette, &title, focused);
+        filter_label(frame, app, area, Pane::Search, focused);
+        return notice(frame, inner, app.palette, NO_MATCH);
+    }
     let mut rows: [Vec<(usize, Range<usize>)>; 3] = Default::default();
     for (kind, (name, _, row)) in KINDS.iter().enumerate() {
         let found = panels
@@ -564,7 +668,8 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
         let kind = KINDS.iter().position(|(name, ..)| *name == kind);
         let more = (panels.len() > 1).then(|| format!(" · {} of {}", at + 1, panels.len()));
         let more = more.unwrap_or_default();
-        return draw_results(frame, app, area, kind, panels[at].clone(), &more, true);
+        draw_results(frame, app, area, kind, panels[at].clone(), &more, true);
+        return filter_label(frame, app, area, Pane::Search, focused);
     }
     let heights = Layout::vertical(rows.iter().map(|_| Constraint::Fill(1))).split(area);
     let mut first = true;
@@ -575,6 +680,8 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
             first = false;
         }
     }
+    // It is for all of them, and goes in the corner of the top right one.
+    filter_label(frame, app, area, Pane::Search, focused);
 }
 
 /// The results in `panel`. `first` is the panel that leads back.
@@ -591,13 +698,16 @@ fn draw_results(
     let current = panel.contains(&app.search_cursor);
     let focused = current && app.focus == Focus::Search && !app.editing;
     let name = kind.map_or("Results", |kind| KINDS[kind].1);
-    let mut title = format!("{name} · {}{more}", panel.len());
+    let mut among = app.visible(Focus::Search);
+    among.retain(|index| panel.contains(index));
+    let found = || among.iter().map(|index| &app.results[*index]);
+    let count = count(app, Focus::Search, among.len(), panel.len());
+    let mut title = format!("{name} · {count}{more}");
     if first {
         back(app, area, Spot::Browser);
         title = format!("{BACK} · {title}");
     }
-    let marks: Vec<_> = app.results[panel.clone()]
-        .iter()
+    let marks: Vec<_> = found()
         .map(|track| {
             let media = track.media.as_ref();
             let selected = media.is_some_and(|media| app.search_selection.contains(&media.uri));
@@ -615,9 +725,7 @@ fn draw_results(
     } else {
         3
     };
-    let media = app.results[panel.clone()]
-        .iter()
-        .filter_map(|track| track.media.as_ref());
+    let media = found().filter_map(|track| track.media.as_ref());
     let shown = shown(app, inner.width >= 50, media);
     let taken = match shown {
         Shown::Code => CODE + 1,
@@ -625,48 +733,44 @@ fn draw_results(
         Shown::Nothing => 0,
     };
     let room = inner.width.saturating_sub(lead + taken) as usize;
-    let rows = app.results[panel.clone()]
-        .iter()
-        .zip(marks)
-        .map(|(track, mark)| {
-            // The panel says what `title` has in front for the classic list.
-            let title = track.media.as_ref().map_or(&track.title, |m| &m.title);
-            let mut line = credited(title, &track.artist, room, palette);
-            if lead > 0 {
-                let mark = format!("{mark:<0$}", lead as usize);
-                line.spans.insert(0, Span::raw(mark));
+    let rows = found().zip(marks).map(|(track, mark)| {
+        // The panel says what `title` has in front for the classic list.
+        let title = track.media.as_ref().map_or(&track.title, |m| &m.title);
+        let mut line = credited(title, &track.artist, room, palette);
+        if lead > 0 {
+            let mark = format!("{mark:<0$}", lead as usize);
+            line.spans.insert(0, Span::raw(mark));
+        }
+        let sources = track.media.as_ref().map_or(&[][..], |m| &m.sources);
+        match shown {
+            Shown::Code => {
+                let code = code(sources, palette);
+                let gap = (CODE as usize + 1).saturating_sub(code.width());
+                line.spans.insert(0, Span::raw(" ".repeat(gap)));
+                line.spans.insert(0, code);
             }
-            let sources = track.media.as_ref().map_or(&[][..], |m| &m.sources);
-            match shown {
-                Shown::Code => {
-                    let code = code(sources, palette);
-                    let gap = (CODE as usize + 1).saturating_sub(code.width());
-                    line.spans.insert(0, Span::raw(" ".repeat(gap)));
-                    line.spans.insert(0, code);
-                }
-                Shown::Name => {
-                    let name = source_name(sources, palette);
-                    let used = line.width() + name.width();
-                    let gap = (inner.width as usize).saturating_sub(used);
-                    line.push_span(" ".repeat(gap));
-                    line.push_span(name);
-                }
-                Shown::Nothing => {}
+            Shown::Name => {
+                let name = source_name(sources, palette);
+                let used = line.width() + name.width();
+                let gap = (inner.width as usize).saturating_sub(used);
+                line.push_span(" ".repeat(gap));
+                line.push_span(name);
             }
-            Row::new([line])
-        });
+            Shown::Nothing => {}
+        }
+        Row::new([line])
+    });
     let table =
         Table::new(rows, [Constraint::Fill(1)]).row_highlight_style(cursor_style(palette, focused));
     let visible = inner.height as usize;
     let place = &app.mouse.panels[kind.unwrap_or(0)];
-    let offset = place.get().min(panel.len().saturating_sub(visible));
+    let offset = place.get().min(among.len().saturating_sub(visible));
     let mut state = TableState::default()
         .with_offset(offset)
-        .with_selected(current.then(|| app.search_cursor - panel.start));
+        .with_selected(current.then(|| among.partition_point(|index| *index < app.search_cursor)));
     frame.render_stateful_widget(table, inner, &mut state);
     place.set(state.offset());
-    let top = panel.start + state.offset();
-    app.mouse.rows(Pane::Search, inner, top, 1, panel.end);
+    app.mouse.some(Pane::Search, inner, state.offset(), &among);
     if focused {
         let item = app.results.get(app.search_cursor);
         spell_out(frame, app, area, item.and_then(|item| item.media.as_ref()));
@@ -704,9 +808,26 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Music;
     app.mouse.add(area, Spot::Pane(Pane::Music));
     back(app, area, Spot::Back);
-    let title = format!("{BACK} · {}", listing(app));
+    let mut title = format!("{BACK} · {}", listing(app));
+    let among = app.visible(Focus::Music);
+    if !app.filter(Focus::Music).is_empty() {
+        let all = browser.page.items.len();
+        title.push_str(&format!(" · {} of {all}", among.len()));
+    }
     let outer = area;
     let mut area = pane(frame, area, palette, &title, focused);
+    if !browser.filtering && !browser.loading && browser.error.is_empty() {
+        let searched = matches!(
+            &browser.page.target,
+            Target::Library {
+                search: Some(_),
+                ..
+            }
+        );
+        if searched || !browser.page.items.is_empty() {
+            filter_label(frame, app, outer, Pane::Music, focused);
+        }
+    }
     if browser.filtering {
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
         frame.render_widget(
@@ -725,6 +846,8 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
         return notice(frame, area, palette, &text);
     } else if browser.page.items.is_empty() {
         return notice(frame, area, palette, "Nothing here. Backspace goes back.");
+    } else if among.is_empty() {
+        return notice(frame, area, palette, NO_MATCH);
     }
 
     let items = &browser.page.items;
@@ -740,7 +863,8 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
         Target::Library { offset, .. } => *offset,
         _ => 0,
     };
-    let rows = items.iter().enumerate().map(|(index, item): (_, &Media)| {
+    let rows = among.iter().map(|&index| {
+        let item: &Media = &items[index];
         let number = (first + index + 1).to_string();
         let selected = browser.page.selected.contains(&item.uri);
         let mut cells = vec![
@@ -810,6 +934,7 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
         header,
         widths,
         rows: rows.collect(),
+        among: among.clone(),
         pane: Pane::Music,
         cursor: browser.page.cursor,
         focused,

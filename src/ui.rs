@@ -333,6 +333,11 @@ impl App {
             panels.push(start..start + same.len());
             start += same.len();
         }
+        // A filter leaves out the kinds it leaves nothing of.
+        if !self.filter(Focus::Search).is_empty() {
+            let rows = self.visible(Focus::Search);
+            panels.retain(|panel| rows.iter().any(|row| panel.contains(row)));
+        }
         panels
     }
 
@@ -418,6 +423,8 @@ impl App {
             if !append_paste(&mut self.music.filter_input, text, 128) {
                 self.status = "Paste exceeds the filter's 128-byte limit".into();
             }
+        } else if self.narrowing {
+            self.paste_filter(text);
         } else if self.editing && !append_paste(&mut self.query, text, 256) {
             self.status = "Paste exceeds the search field's 256-byte limit".into();
         }
@@ -458,6 +465,11 @@ impl App {
                 _ => {}
             }
             return Action::None;
+        }
+        if !self.music.filtering {
+            if let Some(action) = self.filter_key(key) {
+                return action;
+            }
         }
         if self.focus == Focus::Music {
             if let Some(action) = crate::music::key(self, key) {
@@ -633,6 +645,7 @@ impl App {
                     });
                     if let Some(panel) = to.and_then(|to| panels.get(to)) {
                         self.search_cursor = panel.start;
+                        self.settle();
                         return Action::None;
                     }
                 }
@@ -671,34 +684,17 @@ impl App {
             | KeyCode::PageUp
             | KeyCode::Home
             | KeyCode::End => {
-                let down = matches!(key.code, KeyCode::Down | KeyCode::Char('j'));
-                let panel = self.search_panel();
-                let (cursor, len) = match self.focus {
-                    Focus::Players => (&mut self.player_cursor, self.players.len()),
-                    Focus::Queue => (&mut self.queue_cursor, self.queue.len()),
-                    Focus::Search => (&mut self.search_cursor, self.results.len()),
-                    Focus::Music => (&mut self.music.page.cursor, self.music.page.items.len()),
-                    Focus::Library => match self.music.library_mut() {
-                        Some(page) => (&mut page.cursor, page.items.len()),
-                        None => return Action::None,
+                self.step(
+                    self.focus,
+                    match key.code {
+                        KeyCode::Home => isize::MIN,
+                        KeyCode::End => isize::MAX,
+                        KeyCode::PageDown => 10,
+                        KeyCode::PageUp => -10,
+                        KeyCode::Down | KeyCode::Char('j') => 1,
+                        _ => -1,
                     },
-                };
-                *cursor = if key.code == KeyCode::Home {
-                    0
-                } else if key.code == KeyCode::End {
-                    len.saturating_sub(1)
-                } else if key.code == KeyCode::PageDown {
-                    cursor.saturating_add(10).min(len.saturating_sub(1))
-                } else if key.code == KeyCode::PageUp {
-                    cursor.saturating_sub(10)
-                } else if down {
-                    cursor.saturating_add(1).min(len.saturating_sub(1))
-                } else {
-                    cursor.saturating_sub(1)
-                };
-                if self.focus == Focus::Search && !panel.is_empty() {
-                    self.search_cursor = self.search_cursor.clamp(panel.start, panel.end - 1);
-                }
+                );
                 Action::None
             }
             KeyCode::Enter if self.focus == Focus::Library => {
@@ -712,6 +708,7 @@ impl App {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
                     self.selected_id = Some(p.id.clone());
                     self.queue.clear();
+                    self.queue_filter.clear();
                     self.queue_id.clear();
                     self.queue_details = serde_json::Value::Null;
                     self.title = "Loading queue…".into();
@@ -961,6 +958,12 @@ pub struct App {
     pub player_cursor: usize,
     pub queue_cursor: usize,
     pub search_cursor: usize,
+    /// What the queue and the search results are narrowed to. That of an open
+    /// page is the page's.
+    pub queue_filter: String,
+    pub result_filter: String,
+    /// Whether keys go to the filter of the focused pane.
+    pub narrowing: bool,
     pub editing: bool,
     pub query: String,
     pub demo: bool,
@@ -1045,6 +1048,9 @@ impl Default for App {
             player_cursor: 0,
             queue_cursor: 0,
             search_cursor: 0,
+            queue_filter: String::new(),
+            result_filter: String::new(),
+            narrowing: false,
             editing: false,
             query: String::new(),
             demo: false,
@@ -1100,6 +1106,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         return;
     }
     if app.layout == crate::config::Layout::Panes {
+        app.settle();
         crate::panes::draw(frame, app, area);
         return;
     }
@@ -1244,7 +1251,11 @@ pub(crate) fn status_line(app: &App) -> String {
 /// Whether a menu, the details view or a text field has the keys, which work
 /// differently there.
 fn takes_input(app: &App) -> bool {
-    app.menu.is_some() || app.details.is_some() || app.music.filtering || app.editing
+    app.menu.is_some()
+        || app.details.is_some()
+        || app.music.filtering
+        || app.narrowing
+        || app.editing
 }
 
 /// Keys for the focused pane, with transport controls when they are active.
@@ -1263,6 +1274,9 @@ fn hints(app: &App) -> &'static str {
     }
     if app.music.filtering {
         return "Enter apply filter · Esc cancel filter";
+    }
+    if app.narrowing {
+        return "Enter keep filter · Esc clear filter · Up/Down move";
     }
     if app.editing {
         return "Enter submit search · Esc cancel search";
@@ -1359,6 +1373,11 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
     } else if app.music.filtering {
         [
             "Enter apply filter · Esc cancel filter",
+            "Type to edit filter",
+        ]
+    } else if app.narrowing {
+        [
+            "Enter keep filter · Esc clear filter",
             "Type to edit filter",
         ]
     } else if app.editing {

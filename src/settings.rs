@@ -802,6 +802,9 @@ pub fn only_display(a: &Config, b: &Config) -> bool {
 pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
     app.key_hints = config.key_hints;
+    if app.layout != config.layout {
+        app.narrowing = false;
+    }
     app.layout = config.layout;
     if app.layout == Arrangement::Classic && app.focus == crate::ui::Focus::Library {
         app.focus = crate::ui::Focus::Music;

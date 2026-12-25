@@ -205,7 +205,7 @@ playback.
 | Backspace in music | Go back, restoring the previous selection |
 | [ / ] in music | Previous / next library page (100 items per page) |
 | o in music | Cycle the library sort |
-| Ctrl-F in music | Filter the current library listing; Enter applies, Esc cancels |
+| F5 / Ctrl-F | Filter a library listing on the server; Enter applies, Esc cancels. In the `panes` layout, also narrow an open page, the queue or the search results as you type; Enter keeps the filter, Esc clears it. Some terminals keep Ctrl-F to themselves |
 | F4 | Focus the queue pane |
 | Esc | Leave search, go back in the browser, or close a menu |
 | Enter in queue | Play highlighted existing queue item |
