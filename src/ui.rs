@@ -456,6 +456,14 @@ impl App {
         }
     }
 
+    /// Take back what was said about a queue, unless something else was since.
+    pub(crate) fn forget_queue_error(&mut self) {
+        let error = std::mem::take(&mut self.queue_error);
+        if !error.is_empty() && self.status == error {
+            self.status.clear();
+        }
+    }
+
     /// Take the state of the local speaker. A connection that is back at once is
     /// not worth a message nobody can read. Reports whether anything changed.
     pub fn local_audio(&mut self, line: String, now: std::time::Instant) -> bool {
@@ -818,6 +826,7 @@ impl App {
                     self.elapsed = 0.0;
                     self.elapsed_at = None;
                     self.duration = 0.0;
+                    self.forget_queue_error();
                     // Another speaker is no reason to show anything else.
                     self.leave_players();
                     Action::Select(id)
@@ -1057,6 +1066,8 @@ pub struct App {
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
     pub status: String,
+    /// Why the queue could not be read, until it can or another is chosen.
+    pub queue_error: String,
     /// The routine notice on screen, and since when.
     pub notice: Option<(String, std::time::Instant)>,
     /// Since when a request has been waiting for its answer.
@@ -1141,6 +1152,7 @@ impl Default for App {
             visualizer: crate::visualizer::Meter::default(),
             local_endpoint: None,
             speaker_elsewhere: false,
+            queue_error: String::new(),
             audio_lost: None,
             content: Focus::Music,
             menu: None,
