@@ -1035,10 +1035,16 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect) {
         title.push_str(&format!(" | {sleep}"));
     }
     let mut inner = pane(frame, area, palette, &title, false);
-    if let Some(quality) = crate::presentation::quality(&app.queue_details) {
-        // In the border, where no long title or message takes its place.
+    let quality = crate::presentation::quality(&app.queue_details, app.selected_id.as_deref());
+    // In the border, where no long title or message takes its place. As much of
+    // it as fits there.
+    let quality = (1..=quality.len())
+        .rev()
+        .map(|parts| quality[..parts].concat())
+        .find(|text| ui::columns(text) + 6 <= area.width as usize);
+    if let Some(quality) = quality {
         let width = ui::columns(&quality) as u16 + 2;
-        if width + 4 <= area.width && area.height > 1 {
+        if area.height > 1 {
             let label = Rect {
                 x: area.right() - width - 2,
                 y: area.bottom() - 1,

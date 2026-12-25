@@ -126,7 +126,10 @@ as `FLAC 96 kHz 24-bit stereo` or `MP3 320 kbps`. Failed and reconnecting
 states show a short fixed connection/output reason, never raw server or driver
 diagnostics.
 The `panes` layout shows the quality of the file in the border of the player,
-whichever speaker plays it.
+whichever speaker plays it. Where Music Assistant reports it, the format sent to
+the speaker follows if that is another one, then **bit-perfect** or what was done
+to the sound: **levelled** (volume normalization), **DSP**, **crossfade** and the
+playback speed. The speaker itself may still convert it.
 The bottom two hint lines name the keys for the focused pane and the transport.
 Set `key_hints = false` to leave a single status line there instead; menus and
 text fields still name their keys, and **?** lists every key.

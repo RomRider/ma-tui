@@ -572,4 +572,20 @@ fn the_play_bar_names_the_quality_in_its_border() {
     app.status = "Failed ".repeat(30);
     let line = last(&mut app);
     assert!(line.ends_with("─ FLAC 96 kHz 24-bit ─╯"), "{line}");
+
+    // What does not fit is left out from the end.
+    app.queue_details["current_item"]["streamdetails"]["audio_processing"] = json!({
+        "queue_processing": {"normalization": {"mode": "dynamic"}},
+        "outputs": [{"output_format": {"content_type": "flac", "sample_rate": 48000, "bit_depth": 16}}]
+    });
+    for (width, end) in [
+        (
+            100,
+            "─ FLAC 96 kHz 24-bit → FLAC 48 kHz 16-bit · levelled ─╯",
+        ),
+        (50, "─ FLAC 96 kHz 24-bit → FLAC 48 kHz 16-bit ─╯"),
+    ] {
+        let line = screen(&mut app, width, 30).pop().unwrap();
+        assert!(line.ends_with(end), "{line}");
+    }
 }
