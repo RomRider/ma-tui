@@ -431,8 +431,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     // A seek concerns only what played then.
                     if app.queue_id != queue.id || item(&app.queue_details) != item(&queue.details)
                     {
-                        app.sought = None;
-                        app.lyrics_at = f64::NEG_INFINITY;
+                        app.forget_position();
                     }
                     app.queue_id = queue.id;
                     app.queue_details = queue.details;
@@ -469,7 +468,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     app.artist.clear();
                     app.elapsed = 0.0;
                     app.elapsed_at = None;
-                    app.sought = None;
+                    app.forget_position();
                     app.duration = 0.0;
                     // The title says it too, and that note comes only once.
                     if app.status != crate::ui::ELSEWHERE {
@@ -787,6 +786,9 @@ pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
     }
     app.notice = None;
     app.pending = None;
+    if matches!(action, Action::Next) {
+        app.skipped = Some(now);
+    }
     match action {
         Action::Search(query) => {
             app.results.clear();

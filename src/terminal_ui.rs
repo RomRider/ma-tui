@@ -135,6 +135,7 @@ pub fn run(
         dirty |= app.expire_notice(std::time::Instant::now());
         dirty |= app.expire_leaving(std::time::Instant::now());
         dirty |= app.expire_seek(std::time::Instant::now());
+        dirty |= app.expire_held(std::time::Instant::now());
         dirty |= crate::mouse::expire_click(&mut app, std::time::Instant::now());
         dirty |= app.elapsed as u64 != second;
         // Lyrics are late when they wait for the next whole second.

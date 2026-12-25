@@ -135,3 +135,59 @@ fn a_seek_is_not_undone_by_positions_from_before_it() {
     apply(&mut app, Update::Queue("p".into(), Ok(queue)));
     assert_eq!(app.elapsed, 1.0);
 }
+
+#[test]
+fn a_track_is_not_shown_from_its_top_when_the_next_one_starts() {
+    use ma_tui::{presentation::sent, ui::Action};
+    let track = |id: &str, elapsed, repeat: &str| Queue {
+        id: "q".into(),
+        details: json!({"state": "playing", "repeat_mode": repeat,
+            "current_item": {"queue_item_id": id}}),
+        elapsed,
+        duration: 200.0,
+        ..Default::default()
+    };
+    let read = |app: &mut App, queue| apply(app, Update::Queue("p".into(), Ok(queue)));
+    let tell = |app: &mut App, seconds| apply(app, Update::Elapsed("q".into(), seconds));
+    let after = |seconds| Instant::now() + Duration::from_secs(seconds);
+    let mut app = App {
+        selected_id: Some("p".into()),
+        ..Default::default()
+    };
+    read(&mut app, track("one", 198.0, "all"));
+    let at = app.elapsed;
+
+    // The position comes first, by itself or with the item from before.
+    tell(&mut app, 0.2);
+    read(&mut app, track("one", 0.5, "all"));
+    app.advance(after(1));
+    assert_eq!(app.elapsed, at, "the end of the last one stays");
+    assert!(!app.expire_held(after(1)));
+    read(&mut app, track("two", 0.9, "all"));
+    assert_eq!(app.elapsed, 0.9);
+    assert!(!app.expire_held(after(9)));
+
+    // Without another track it did start over.
+    read(&mut app, track("two", 100.0, "all"));
+    tell(&mut app, 0.0);
+    assert_eq!(app.elapsed, 100.0);
+    assert!(app.expire_held(after(4)));
+    assert_eq!(app.elapsed, 0.0);
+
+    // After a skip it takes longer to be sure.
+    read(&mut app, track("two", 100.0, "all"));
+    sent(&mut app, &Action::Next, Instant::now());
+    tell(&mut app, 0.0);
+    assert!(!app.expire_held(after(6)));
+    assert!(app.expire_held(after(11)));
+
+    // One that repeats, and one that was stopped, is there at once.
+    read(&mut app, track("two", 100.0, "one"));
+    tell(&mut app, 0.0);
+    assert_eq!(app.elapsed, 0.0);
+    read(&mut app, track("two", 100.0, "all"));
+    let mut stopped = track("two", 0.0, "all");
+    stopped.details["state"] = json!("idle");
+    read(&mut app, stopped);
+    assert_eq!(app.elapsed, 0.0);
+}

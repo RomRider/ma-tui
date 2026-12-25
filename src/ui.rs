@@ -248,6 +248,7 @@ impl App {
         self.elapsed = position;
         self.elapsed_at = Some(now);
         self.lyrics_at = f64::NEG_INFINITY;
+        self.held = None;
         self.sought = Some(Sought {
             when: now,
             refused: None,
@@ -269,9 +270,51 @@ impl App {
                 return;
             }
             sought.refused = None;
+        } else if self.playing_now()
+            && self.queue_details["current_item"].is_object()
+            && elapsed < STARTING
+            && self.elapsed - elapsed - at.elapsed().as_secs_f64() > NEAR
+            && self.queue_details["repeat_mode"] != "one"
+        {
+            // The server starts to count before it says that another track
+            // plays. Until then this would show the one before from its top.
+            let since = self
+                .held
+                .map_or_else(std::time::Instant::now, |held| held.since);
+            self.held = Some(Held { since, elapsed, at });
+            return;
         }
+        self.held = None;
         self.elapsed = elapsed;
         self.elapsed_at = Some(at);
+    }
+
+    /// Another item plays: what was known of the position is over.
+    pub fn forget_position(&mut self) {
+        self.elapsed = 0.0;
+        self.sought = None;
+        self.held = None;
+        self.skipped = None;
+        self.lyrics_at = f64::NEG_INFINITY;
+    }
+
+    /// Believe that the same track started over once no other one followed.
+    /// Returns whether that changed anything.
+    pub fn expire_held(&mut self, now: std::time::Instant) -> bool {
+        // Loading what was skipped to can take the server a while.
+        let skipped = self.skipped.is_some_and(|at| {
+            now.saturating_duration_since(at) < std::time::Duration::from_secs(10)
+        });
+        let over = |held: &mut Held| now.saturating_duration_since(held.since).as_secs() >= 3;
+        if skipped {
+            return false;
+        }
+        let Some(held) = self.held.take_if(over) else {
+            return false;
+        };
+        self.elapsed = held.elapsed;
+        self.elapsed_at = Some(held.at);
+        true
     }
 
     /// Believe the server again some time after a seek, also if that did not
@@ -307,6 +350,10 @@ impl App {
         })
     }
 
+    fn playing_now(&self) -> bool {
+        self.playing() || self.queue_details["state"] == "playing"
+    }
+
     /// Carry the displayed position forward between server snapshots, which
     /// arrive far too rarely to animate a progress bar. Every snapshot replaces
     /// the value outright, so this is a display estimate and drift cannot
@@ -321,10 +368,12 @@ impl App {
             return;
         };
         self.elapsed_at = Some(now);
+        if self.held.is_some() {
+            return;
+        }
         // The queue can be known to play a moment before its player is. That
         // moment would be missing until the queue is read again.
-        let playing = self.playing() || self.queue_details["state"] == "playing";
-        if !playing || !self.elapsed.is_finite() {
+        if !self.playing_now() || !self.elapsed.is_finite() {
             return;
         }
         self.elapsed += now.saturating_duration_since(anchor).as_secs_f64();
@@ -1151,6 +1200,18 @@ pub enum Focus {
     Library,
 }
 
+/// Seconds within which a position can be that of a track that just started.
+/// A crossfade does not begin at its very start.
+pub const STARTING: f64 = 20.0;
+
+/// See `App::take_position`.
+#[derive(Clone, Copy)]
+pub struct Held {
+    since: std::time::Instant,
+    elapsed: f64,
+    at: std::time::Instant,
+}
+
 /// A seek that was just made.
 pub struct Sought {
     when: std::time::Instant,
@@ -1195,6 +1256,10 @@ pub struct App {
     pub elapsed_at: Option<std::time::Instant>,
     /// The seek made last, for as long as positions may not know of it.
     pub sought: Option<Sought>,
+    /// A position near the start that waits for the track it belongs to.
+    pub held: Option<Held>,
+    /// When the next track was asked for.
+    pub skipped: Option<std::time::Instant>,
     pub duration: f64,
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
@@ -1319,6 +1384,8 @@ impl Default for App {
             elapsed: 0.0,
             elapsed_at: None,
             sought: None,
+            held: None,
+            skipped: None,
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),
