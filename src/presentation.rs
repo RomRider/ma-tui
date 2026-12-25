@@ -434,7 +434,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     };
                     app.artist = display(queue.current_artist);
                     app.elapsed = queue.elapsed;
-                    app.elapsed_at = Some(std::time::Instant::now());
+                    app.elapsed_at = Some(queue.measured.unwrap_or_else(std::time::Instant::now));
                     app.duration = queue.duration;
                     app.queue = queue
                         .items

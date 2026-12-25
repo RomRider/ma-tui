@@ -5,6 +5,7 @@ pub mod audio;
 pub mod bookmarks;
 pub mod chapters;
 pub mod cli;
+pub mod clock;
 pub mod config;
 pub mod controller;
 pub mod controls;
