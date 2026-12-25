@@ -635,6 +635,10 @@ impl App {
             }
             KeyCode::F(2) => Action::OpenSettings,
             KeyCode::Char('?') | KeyCode::F(1) => {
+                crate::help::open(self);
+                Action::None
+            }
+            KeyCode::F(6) => {
                 self.menu = Some(crate::controls::Menu::new(self));
                 Action::None
             }
@@ -1233,7 +1237,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 /// one line: the status, local audio only when it is in trouble, and the key
 /// that lists the rest.
 fn message(app: &App, width: usize) -> String {
-    const MORE: &str = "? controls";
+    const MORE: &str = "? help";
     if app.editing {
         let line = format!("Search: {}▏  [Enter: submit · Esc: cancel]", app.query);
         return if app.key_hints { line + "\n " } else { line };
@@ -1326,9 +1330,9 @@ fn hints(app: &App) -> &'static str {
     }
 }
 
-const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · ? controls";
+const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · F6 controls · ? help";
 /// The same keys while the playing item has chapters to move between.
-const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · ? controls";
+const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · F6 controls · ? help";
 
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
@@ -1414,7 +1418,7 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
             ],
         }
     };
-    let compact_transport = (!transport.is_empty()).then_some("Space/p pause/resume · ? controls");
+    let compact_transport = (!transport.is_empty()).then_some("Space/p pause/resume · ? help");
     compact
         .into_iter()
         .chain(compact_transport)

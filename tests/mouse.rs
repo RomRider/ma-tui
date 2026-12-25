@@ -200,7 +200,7 @@ fn the_labels_of_the_play_bar_are_buttons() {
         );
     }
     send(&mut app, "Type ?", CLICK);
-    assert!(app.menu.is_some());
+    assert_eq!(app.menu.as_ref().unwrap().title, "Keys");
 }
 
 #[test]
@@ -219,7 +219,9 @@ fn a_menu_takes_the_click_and_one_outside_only_closes_it() {
         .find(|entry| entry.label == "Next track");
     assert!(chosen == next.map(|entry| entry.action.clone()));
     app.menu = None;
+    // The help leads to the controls.
     send(&mut app, "Type ?", CLICK);
+    send(&mut app, "All playback and speaker", CLICK);
     send(&mut app, "Next track", CLICK);
     assert!(app.menu.is_none());
 
@@ -643,7 +645,7 @@ fn a_track_leads_to_its_album_and_artists_from_every_menu() {
         ));
         app.selected_id = Some(app.players[0].id.clone());
         app.focus = Focus::Queue;
-        app.key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE));
         assert_eq!(links(&app), all);
         app.menu = None;
 
@@ -752,5 +754,42 @@ fn q_asks_first_where_that_is_configured() {
         press(&mut app, q);
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
         assert!(app.key(ctrl_c) == Action::Quit);
+    }
+}
+
+#[test]
+fn help_lists_the_keys_without_a_server_and_leads_to_the_controls() {
+    use crossterm::event::{KeyCode, KeyEvent};
+    let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let title = |app: &App| app.menu.as_ref().map(|menu| menu.title.clone());
+    let (help, controls) = (KeyCode::Char('?'), KeyCode::F(6));
+    for layout in [Layout::Classic, Layout::Panes] {
+        let mut app = app(layout);
+        app.connected = false;
+        let before = app.status.clone();
+        for open in [help, KeyCode::F(1)] {
+            press(&mut app, open);
+            assert_eq!(title(&app).as_deref(), Some("Keys"));
+            assert!(screen(&mut app).concat().contains("Play or pause"));
+            press(&mut app, open);
+            assert!(app.menu.is_none(), "the same key closes it");
+        }
+        // Filtering finds a key by what it does; Enter on it only closes.
+        press(&mut app, help);
+        for c in "/lyrics".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert_eq!(app.menu.as_ref().unwrap().visible().len(), 1);
+        assert!(press(&mut app, KeyCode::Enter) == Action::None && app.menu.is_none());
+        assert_eq!(app.status, before);
+
+        press(&mut app, help);
+        press(&mut app, KeyCode::Enter);
+        let from_help = title(&app);
+        assert!(from_help.is_some() && from_help.as_deref() != Some("Keys"));
+        press(&mut app, controls);
+        assert!(app.menu.is_none());
+        press(&mut app, controls);
+        assert_eq!(title(&app), from_help);
     }
 }

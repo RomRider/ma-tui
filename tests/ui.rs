@@ -519,7 +519,7 @@ fn selected_search_rows_and_shortcuts_are_visible_after_moving_the_cursor() {
         "a add item or choose queue",
         "Space/p pause/resume",
         "</> previous/next",
-        "? controls",
+        "? help",
     ] {
         assert!(
             rows.iter().any(|row| row.contains(label)),
@@ -622,7 +622,7 @@ fn music_filter_and_library_title_show_navigation_state() {
         "o sort",
         "Ctrl-F filter",
         "</> previous/next",
-        "? controls",
+        "? help",
     ] {
         assert!(text.contains(label), "{label} must be visible in full");
     }
@@ -757,7 +757,7 @@ fn queue_clear_requires_the_focused_active_queue_and_available_speaker() {
         .map(|cell| cell.symbol())
         .collect();
     assert!(text.contains("c clear queue"));
-    assert!(text.contains("? controls"));
+    assert!(text.contains("? help"));
 }
 
 /// The queue stays on screen while browsing, and the header carries state.
@@ -1127,7 +1127,7 @@ fn the_bottom_is_one_status_line_without_key_hints() {
     for (width, height) in [(110, 30), (50, 16)] {
         let rows = screen(&mut app, width, height);
         let last = rows.last().unwrap();
-        assert!(last.starts_with("Connected ") && last.ends_with("? controls"));
+        assert!(last.starts_with("Connected ") && last.ends_with("? help"));
         assert!(rows[rows.len() - 2].starts_with('─'), "nothing above it");
         assert!(!rows.concat().contains("Local audio"));
     }
@@ -1138,7 +1138,7 @@ fn the_bottom_is_one_status_line_without_key_hints() {
     assert!(last.contains("connection lost · Connected"), "{last}");
     app.status = "e".repeat(60);
     let last = screen(&mut app, 110, 30).pop().unwrap();
-    assert!(last.contains(&app.status) && !last.contains("? controls"));
+    assert!(last.contains(&app.status) && !last.contains("? help"));
 
     app.music.filtering = true;
     let last = screen(&mut app, 110, 30).pop().unwrap();

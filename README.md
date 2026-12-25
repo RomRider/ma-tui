@@ -62,7 +62,7 @@ ma-tui --setup         # Edit connection/login and local speaker settings
 ma-tui --demo          # Offline preview; never connects or opens audio
 ```
 
-Press **F2** for the settings and **? / F1** for playback controls. Set the
+Press **F2** for the settings and **? / F1** for the list of keys, and **F6** for playback controls. Set the
 server URL, speaker name and audio output, then select **Test connection and
 save**. Once there is a login, leaving the credentials empty keeps it, and saving
 the other settings does not need the server. The settings screen takes either a Music Assistant username/password or a
@@ -127,7 +127,7 @@ states show a short fixed connection/output reason, never raw server or driver
 diagnostics.
 The bottom two hint lines name the keys for the focused pane and the transport.
 Set `key_hints = false` to leave a single status line there instead; menus and
-text fields still name their keys, and **?** lists the playback controls.
+text fields still name their keys, and **?** lists every key.
 
 `layout = "panes"` arranges the screen as bordered panes with one line per item:
 the library and players in a sidebar, one table for whatever is open, and a small
@@ -170,7 +170,7 @@ the library, and opens **Add to playlist…** for editable playlists. Press **P*
 an item to open its full playback menu, including album, playlist and podcast
 operations or marking an episode or audiobook played. A track's menu also opens
 its **Lyrics**, and **Go to** its album or one of its artists. The playing item has
-the same entries under **?**, or with a right click on the player. Browsing does not start
+the same entries under **F6**, or with a right click on the player. Browsing does not start
 playback.
 
 | Key | Action |
@@ -213,7 +213,8 @@ playback.
 | Delete in queue | Remove highlighted item |
 | c in queue | Clear the active queue and stop playback |
 | Shift-J / Shift-K in queue | Move item down/up |
-| ? / F1 | Open playback/player controls |
+| ? / F1 | List the keys; **/** filters them |
+| F6 | Open playback/player controls |
 | F2 | Settings; playback goes on |
 | r | Reload the music listing, or refresh player/queue state |
 | q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: **y** or Enter quits, **n** or Esc stays |

@@ -836,6 +836,12 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
         }
         return Action::None;
     }
+    if let Some(action) = crate::help::key(app, key) {
+        return action;
+    }
+    let Some(menu) = app.menu.as_mut() else {
+        return Action::None;
+    };
     // While filtering, text keys narrow the list; navigation and Enter still
     // act on the selection, so the filter is a search box, not a mode switch.
     if menu.filtering {
@@ -879,7 +885,7 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
         }
     }
     match key.code {
-        KeyCode::Esc | KeyCode::Char('q') | KeyCode::F(1) => {
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::F(1 | 6) => {
             app.menu = None;
         }
         KeyCode::Down | KeyCode::Char('j') => menu.cursor = (menu.cursor + 1).min(last),
@@ -998,6 +1004,8 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
     let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
     let hint = if menu.filtering {
         format!("Filter: {}▏  Esc clears · Enter applies", menu.filter)
+    } else if crate::help::is_open(menu) {
+        "↑↓ scroll · / filter · Esc returns".into()
     } else {
         "↑↓ choose · / filter · Enter applies · Esc returns".into()
     };
