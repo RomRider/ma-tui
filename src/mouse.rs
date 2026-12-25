@@ -42,6 +42,8 @@ pub enum Spot {
     Player,
     /// The lyrics in the now playing panel.
     Lyrics,
+    /// A timed line of them, by its index.
+    Line(usize),
     /// A field of the settings.
     Setting(usize),
     /// A choice in the settings: on to the next value, or back.
@@ -60,6 +62,8 @@ pub struct Mouse {
     pub(crate) panels: [Cell<usize>; 7],
     /// The row clicked last, and when. A second click soon enough plays it.
     pub clicked: Option<(Pane, usize, Instant)>,
+    /// The line of the lyrics clicked last, its row on screen, and when.
+    line: Option<(usize, u16, Instant)>,
 }
 
 /// How far apart the clicks of a double-click may be.
@@ -79,6 +83,7 @@ impl Mouse {
             offsets: Default::default(),
             panels: Default::default(),
             clicked: None,
+            line: None,
         }
     }
 
@@ -170,14 +175,19 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
             let (_, spot) = app.mouse.at(column, row, |spot| {
                 matches!(
                     spot,
-                    Spot::Pane(_) | Spot::Row(..) | Spot::Progress | Spot::Player | Spot::Lyrics
+                    Spot::Pane(_)
+                        | Spot::Row(..)
+                        | Spot::Progress
+                        | Spot::Player
+                        | Spot::Lyrics
+                        | Spot::Line(_)
                 )
             })?;
             wheel(app, spot, event.kind == MouseEventKind::ScrollDown)
         }
         MouseEventKind::Down(MouseButton::Left) => {
             let hit = app.mouse.at(column, row, |_| true);
-            click(app, hit, column)
+            click(app, hit, column, row)
         }
         MouseEventKind::Down(MouseButton::Right) => {
             let (_, spot) = app.mouse.at(column, row, |_| true)?;
@@ -187,7 +197,11 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
             // The title is a button of its own, for a left click.
             if matches!(
                 spot,
-                Spot::Player | Spot::Progress | Spot::Lyrics | Spot::Key(KeyCode::Char(' '))
+                Spot::Player
+                    | Spot::Progress
+                    | Spot::Lyrics
+                    | Spot::Line(_)
+                    | Spot::Key(KeyCode::Char(' '))
             ) {
                 leave_input(app);
                 return Some(crate::music::choose_playing(app));
@@ -205,7 +219,7 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
 fn wheel(app: &mut App, spot: Spot, down: bool) -> Option<Action> {
     let arrow = if down { KeyCode::Down } else { KeyCode::Up };
     match spot {
-        Spot::Lyrics => {
+        Spot::Lyrics | Spot::Line(_) => {
             let side = app.lyrics.as_mut()?;
             side.following = false;
             // Drawing keeps it within the text.
@@ -274,7 +288,7 @@ fn list(app: &mut App, pane: Pane) -> Option<(&mut usize, usize)> {
     })
 }
 
-fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action> {
+fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Option<Action> {
     let spot = hit.map(|(_, spot)| spot);
     if let Some(menu) = &mut app.menu {
         return match spot {
@@ -369,12 +383,8 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action
         }
         Spot::Key(code) => Some(press(app, code)),
         Spot::Progress => {
-            let ready = app.connected
-                && app
-                    .players
-                    .iter()
-                    .any(|p| Some(&p.id) == app.selected_id.as_ref() && p.available);
-            if !ready || !app.duration.is_finite() || app.duration <= 0.0 || area.width == 0 {
+            if !can_seek(app) || !app.duration.is_finite() || app.duration <= 0.0 || area.width == 0
+            {
                 return None;
             }
             let part = f64::from(column - area.x) / f64::from(area.width);
@@ -384,8 +394,40 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16) -> Option<Action
             app.lyrics.as_mut()?.following = true;
             Some(Action::None)
         }
+        Spot::Line(index) => {
+            let now = Instant::now();
+            // The first click can move the lines, back to the one being sung.
+            // The one it was on is what the second one means.
+            let first = app
+                .mouse
+                .line
+                .take()
+                .filter(|(_, at, when)| *at == row && now.duration_since(*when) <= DOUBLE);
+            let side = app.lyrics.as_mut()?;
+            side.following = true;
+            let Some((index, ..)) = first else {
+                app.mouse.line = Some((index, row, now));
+                return Some(Action::None);
+            };
+            let start = side.cues.get(index)?.start;
+            if !can_seek(app) {
+                return Some(Action::None);
+            }
+            // The server seeks to whole seconds. The one before keeps the
+            // first word.
+            Some(app.seek_to((start - app.lyrics_lead).floor()))
+        }
         Spot::Player | Spot::Setting(_) | Spot::Step(..) => None,
     }
+}
+
+/// Whether there is a player to seek on.
+fn can_seek(app: &App) -> bool {
+    app.connected
+        && app
+            .players
+            .iter()
+            .any(|p| Some(&p.id) == app.selected_id.as_ref() && p.available)
 }
 
 /// Whether the selected row is something to play rather than to open.

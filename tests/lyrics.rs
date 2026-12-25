@@ -451,6 +451,38 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     );
     assert!(screen(&mut app).contains("Line 60."));
 
+    // A double-click plays from the line, also when the first click of it
+    // brings back another one there.
+    let twice = |app: &mut App, text: &str| {
+        let shown = screen(app);
+        let mut lines = shown.lines().enumerate();
+        let (row, line) = lines.find(|(_, line)| line.contains(text)).unwrap();
+        let column = line[..line.find(text).unwrap()].chars().count() as u16;
+        let event = crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(mouse::event(app, event), Some(Action::None));
+        screen(app);
+        mouse::event(app, event).unwrap()
+    };
+    app.duration = 600.0;
+    app.lyrics_lead = 0.3;
+    assert_eq!(twice(&mut app, "Line 61."), Action::Seek(304.0));
+    assert_eq!(app.elapsed, 304.0);
+    for _ in 0..100 {
+        at(&mut app, "Lyrics ", MouseEventKind::ScrollUp);
+    }
+    assert_eq!(twice(&mut app, "Line 2."), Action::Seek(9.0));
+    assert_eq!(twice(&mut app, "Line 0."), Action::Seek(0.0));
+    app.connected = false;
+    assert_eq!(twice(&mut app, "Line 1."), Action::None);
+    app.connected = true;
+    app.lyrics_lead = 0.0;
+    app.elapsed = 300.0;
+
     // The next track is asked for by itself. A late answer is not its own.
     let next = "library://track/8";
     app.queue_details["current_item"]["media_item"]["uri"] = json!(next);

@@ -213,7 +213,23 @@ fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
             .scroll((side.scroll.min(u16::MAX as usize) as u16, 0)),
         body,
     );
+    let scroll = side.scroll;
     app.mouse.add(area, Spot::Lyrics);
+    if timed {
+        let mut top = 0;
+        for (index, height) in rows.into_iter().enumerate() {
+            let shown = top.max(scroll)..(top + height).min(scroll + body.height as usize);
+            top += height;
+            if !shown.is_empty() {
+                let line = Rect {
+                    y: body.y + (shown.start - scroll) as u16,
+                    height: shown.len() as u16,
+                    ..body
+                };
+                app.mouse.add(line, Spot::Line(index));
+            }
+        }
+    }
 }
 
 /// The title, the artist and the facts, and whether the title scrolls.
