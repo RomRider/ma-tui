@@ -432,6 +432,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     if app.queue_id != queue.id || item(&app.queue_details) != item(&queue.details)
                     {
                         app.sought = None;
+                        app.lyrics_at = f64::NEG_INFINITY;
                     }
                     app.queue_id = queue.id;
                     app.queue_details = queue.details;

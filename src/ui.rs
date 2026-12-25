@@ -247,6 +247,7 @@ impl App {
         let now = std::time::Instant::now();
         self.elapsed = position;
         self.elapsed_at = Some(now);
+        self.lyrics_at = f64::NEG_INFINITY;
         self.sought = Some(Sought {
             when: now,
             refused: None,
@@ -287,8 +288,16 @@ impl App {
     }
 
     /// Where the lyrics are, which is a little ahead of the music.
+    /// They do not go back for a small correction of the position, or a line
+    /// would be marked, left and marked again.
     pub(crate) fn sung(&self) -> f64 {
-        self.elapsed + self.lyrics_lead
+        const SMALL: f64 = 4.0;
+        let at = self.elapsed + self.lyrics_lead;
+        if (0.0..SMALL).contains(&(self.lyrics_at - at)) {
+            self.lyrics_at
+        } else {
+            at
+        }
     }
 
     /// Whether the selected speaker reports that it is playing.
@@ -303,6 +312,11 @@ impl App {
     /// the value outright, so this is a display estimate and drift cannot
     /// accumulate across polls.
     pub fn advance(&mut self, now: std::time::Instant) {
+        self.advance_position(now);
+        self.lyrics_at = self.sung();
+    }
+
+    fn advance_position(&mut self, now: std::time::Instant) {
         let Some(anchor) = self.elapsed_at else {
             return;
         };
@@ -1262,6 +1276,8 @@ pub struct App {
     pub player_lyrics: bool,
     /// Seconds a line of lyrics is marked before its time.
     pub lyrics_lead: f64,
+    /// How far the lyrics have come.
+    pub lyrics_at: f64,
     pub panel_for_lyrics: bool,
     pub lyrics: Option<crate::lyrics::Side>,
     /// Whether the last window drawn had room for that panel.
@@ -1345,6 +1361,7 @@ impl Default for App {
             side_lyrics: false,
             player_lyrics: false,
             lyrics_lead: 0.0,
+            lyrics_at: f64::NEG_INFINITY,
             panel_for_lyrics: false,
             lyrics: None,
             panel_fits: true,

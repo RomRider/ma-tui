@@ -417,7 +417,10 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
             }
             // The server seeks to whole seconds. The one before keeps the
             // first word.
-            Some(app.seek_to((start - app.lyrics_lead).floor()))
+            let action = app.seek_to((start - app.lyrics_lead).floor());
+            // Marked from now on, not only when the music gets to it.
+            app.lyrics_at = start;
+            Some(action)
         }
         Spot::Player | Spot::Setting(_) | Spot::Step(..) => None,
     }

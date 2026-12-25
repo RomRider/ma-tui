@@ -472,6 +472,28 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     app.lyrics_lead = 0.3;
     assert_eq!(twice(&mut app, "Line 61."), Action::Seek(304.0));
     assert_eq!(app.elapsed, 304.0);
+    // It is marked at once and stays so while the position settles.
+    app.queue_id = "q".into();
+    for (told, line) in [
+        (304.0, 61),
+        (305.2, 61),
+        (303.6, 61),
+        (304.9, 61),
+        (309.8, 62),
+    ] {
+        apply(&mut app, Update::Elapsed("q".into(), told));
+        app.advance(Instant::now());
+        assert_eq!(lyrics::line(&app), Some(line), "{told}");
+        app.sought = None;
+    }
+    // Going back is still possible, by a little as well.
+    app.seek_to(307.0);
+    app.advance(Instant::now());
+    assert_eq!(lyrics::line(&app), Some(61));
+    app.sought = None;
+    apply(&mut app, Update::Elapsed("q".into(), 250.0));
+    app.advance(Instant::now());
+    assert_eq!(lyrics::line(&app), Some(50));
     for _ in 0..100 {
         at(&mut app, "Lyrics ", MouseEventKind::ScrollUp);
     }
