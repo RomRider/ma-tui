@@ -1,4 +1,4 @@
-//! The now playing panel of the `panes` layout: a large cover, what is playing
+//! The now playing panel: a large cover, what is playing
 //! and what comes next.
 
 use crate::{

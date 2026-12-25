@@ -3,12 +3,11 @@ use std::collections::HashSet;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Gauge, List, ListItem, ListState, Paragraph},
+    text::Line,
+    widgets::{Block, Paragraph},
     Frame,
 };
 
-use crate::mouse::{Pane, Spot};
 use crate::theme::Palette;
 
 /// Shown while an answer is slow to come.
@@ -435,12 +434,8 @@ impl App {
         }
     }
 
-    /// The search results by kind, in the order they are in. The classic layout
-    /// has them all in one list.
+    /// The search results by kind, in the order they are in.
     pub fn search_panels(&self) -> Vec<std::ops::Range<usize>> {
-        if self.layout == crate::config::Layout::Classic {
-            return std::iter::once(0..self.results.len()).collect();
-        }
         let mut panels = Vec::new();
         let mut start = 0;
         for same in self.results.chunk_by(|a, b| a.kind() == b.kind()) {
@@ -509,9 +504,6 @@ impl App {
 
     /// The panes Tab goes through, in order.
     fn stops(&self) -> Vec<Focus> {
-        if self.layout == crate::config::Layout::Classic {
-            return vec![Focus::Players, Focus::Music, Focus::Queue, Focus::Search];
-        }
         let at_home = self.music.page.target == crate::music::Target::Home;
         let searching = self.content == Focus::Search;
         let mut stops = vec![Focus::Players, Focus::Queue];
@@ -544,27 +536,6 @@ impl App {
         let changed = self.sleep != sleep;
         self.sleep = sleep;
         changed
-    }
-
-    /// Why the visualizer has no samples, in terms of the selected speaker.
-    /// A remote speaker's audio never reaches this machine.
-    fn silence(&self) -> String {
-        let selected = self.shown_player();
-        let local = selected
-            .zip(self.local_endpoint.as_deref())
-            .is_some_and(|(p, endpoint)| crate::presentation::matches_endpoint(p, endpoint));
-        match selected {
-            Some(player) if local => format!(
-                "no local audio · this speaker is {}",
-                if player.state.is_empty() {
-                    "idle"
-                } else {
-                    player.state.as_str()
-                }
-            ),
-            Some(player) => format!("no local audio · playing on {}", player.name),
-            None => "no local audio · select MA-TUI's own speaker".into(),
-        }
     }
 
     /// Take back what was said about a queue, unless something else was since.
@@ -862,10 +833,7 @@ impl App {
             KeyCode::F(3) | KeyCode::Char('b') => {
                 // The library has its own pane there, so asking again from the
                 // table leads to it however deep the page is.
-                if self.layout == crate::config::Layout::Panes
-                    && self.focus == Focus::Music
-                    && self.content == Focus::Music
-                {
+                if self.focus == Focus::Music && self.content == Focus::Music {
                     self.music.home();
                 }
                 self.focus = Focus::Music;
@@ -879,10 +847,7 @@ impl App {
             KeyCode::Char('v') if key.modifiers.is_empty() => {
                 self.now_playing = !self.now_playing;
                 self.panel_for_lyrics = false;
-                if self.layout == crate::config::Layout::Classic {
-                    self.now_playing = false;
-                    self.status = "The now playing panel is part of the panes layout".into();
-                } else if self.now_playing && !self.panel_fits {
+                if self.now_playing && !self.panel_fits {
                     self.status = "Widen the window to see the now playing panel".into();
                 }
                 Action::None
@@ -1195,8 +1160,8 @@ pub enum Focus {
     Music,
     Queue,
     Search,
-    /// The library beside an open page or the search results, in the `panes`
-    /// layout. While neither covers it, it is the page `Music` stands for.
+    /// The library beside an open page or the search results. While neither
+    /// covers it, it is the page `Music` stands for.
     Library,
 }
 
@@ -1323,7 +1288,6 @@ pub struct App {
     pub artwork_area: Option<Rect>,
     /// How the spectrum is drawn, from configuration.
     pub spectrum_style: crate::config::Spectrum,
-    pub layout: crate::config::Layout,
     pub source: crate::config::Source,
     pub track_action: crate::config::TrackAction,
     /// Where the last frame put things, for the mouse.
@@ -1418,7 +1382,6 @@ impl Default for App {
             cell: None,
             artwork_area: None,
             spectrum_style: crate::config::Spectrum::default(),
-            layout: crate::config::Layout::default(),
             source: crate::config::Source::default(),
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
@@ -1487,135 +1450,8 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
         );
         return;
     }
-    if app.layout == crate::config::Layout::Panes {
-        app.settle();
-        crate::panes::draw(frame, app, area);
-        return;
-    }
-    // Keep the queue and browser at least three rows tall. Full key labels wrap
-    // at separators, while cramped terminals show a compact set of full labels.
-    // The player carries the spectrum when this run has local audio.
-    let strip = strip_rows(app, area.height);
-    // A cover needs rows of its own: it must not depend on the spectrum being
-    // there, and four rows of player would leave it too small to recognise.
-    let cover = if app.artwork.is_some() && area.height >= 24 {
-        10
-    } else {
-        0
-    };
-    let message = message(app, area.width as usize);
-    let min_panes = 7 + message.lines().count() as u16 + (4 + strip).max(cover);
-    let key_hints = hint_rows(
-        app,
-        area.width as usize,
-        area.height.saturating_sub(min_panes) as usize,
-    );
-    let rows = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Length((4 + strip).max(cover)),
-        Constraint::Length(1),
-        Constraint::Min(3),
-        Constraint::Length(1),
-        Constraint::Length(message.lines().count() as u16),
-        Constraint::Length(key_hints.len() as u16),
-    ])
-    .split(area);
-    let mode = if app.demo {
-        "OFFLINE DEMO · sample data"
-    } else {
-        "MUSIC ASSISTANT · LOCAL + REMOTE"
-    };
-    // Say which way state is arriving, so a stream that quietly fell back to
-    // polling is visible rather than indistinguishable.
-    let feed = match (app.demo, app.connected, app.live) {
-        (true, ..) => String::new(),
-        (_, true, true) => "  ·  live".into(),
-        (_, true, false) => "  ·  polling".into(),
-        _ => String::new(),
-    };
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(
-                concat!("  MA-TUI v", env!("CARGO_PKG_VERSION"), "  "),
-                palette.filled(),
-            ),
-            Span::raw(format!("  {mode}")),
-            Span::styled(feed, Style::default().fg(palette.secondary)),
-        ]))
-        .block(
-            Block::default()
-                .borders(Borders::BOTTOM)
-                .border_style(Style::default().fg(palette.secondary)),
-        ),
-        rows[0],
-    );
-    draw_now_playing(frame, app, rows[1], strip);
-    rule(frame, rows[2], palette);
-    rule(frame, rows[4], palette);
-
-    // A divider between the columns rather than a box around each: the panes
-    // are separated, but nothing is fenced in.
-    let cols = Layout::horizontal([
-        Constraint::Percentage(35),
-        Constraint::Length(3),
-        Constraint::Min(10),
-    ])
-    .split(rows[3]);
-    divider(frame, cols[1], palette);
-    let cols = [cols[0], cols[2]];
-    // Players are few and short; the queue takes the rest of the column so it
-    // stays visible while browsing.
-    let listed = (app.players.len() * 2 + 1) as u16 + connection_rows(app);
-    let side = Layout::vertical([
-        Constraint::Length(listed.clamp(3, (cols[0].height / 2).max(3))),
-        Constraint::Length(1),
-        Constraint::Min(3),
-    ])
-    .split(cols[0]);
-    draw_players(frame, app, side[0]);
-    rule(frame, side[1], palette);
-    draw_queue(frame, app, side[2]);
-    if app.menu.is_some() {
-        crate::controls::draw(frame, app, cols[1]);
-    } else if app.details.is_some() {
-        crate::details::draw(frame, app, cols[1]);
-    } else if app.content == Focus::Search || app.focus == Focus::Search || app.editing {
-        draw_search(frame, app, cols[1]);
-    } else {
-        crate::music::draw(frame, app, cols[1]);
-    }
-
-    let mut message = Paragraph::new(message);
-    if app.unreachable {
-        message = message.style(status_style(app));
-    }
-    frame.render_widget(message, rows[5]);
-    frame.render_widget(
-        Paragraph::new(key_hints.join("\n")).style(Style::default().fg(palette.secondary)),
-        rows[6],
-    );
-}
-
-/// What the bottom of the screen says above the key hints. Without them it is
-/// one line: the status, local audio only when it is in trouble, and the key
-/// that lists the rest.
-fn message(app: &App, width: usize) -> String {
-    const MORE: &str = "? help";
-    if app.editing {
-        let line = format!("Search: {}▏  [Enter: submit · Esc: cancel]", app.query);
-        return if app.key_hints { line + "\n " } else { line };
-    }
-    if app.key_hints {
-        return format!("{}\n{}", app.status, app.audio_status);
-    }
-    let mut line = status_line(app);
-    let used = Line::raw(line.as_str()).width();
-    // The status matters more than the reminder, so it is never cut for it.
-    if !takes_input(app) && used + 2 + MORE.len() <= width {
-        line.push_str(&" ".repeat(width - used - MORE.len()));
-        line.push_str(MORE);
-    }
-    line
+    app.settle();
+    crate::panes::draw(frame, app, area);
 }
 
 /// Said when that one has gone.
@@ -1767,11 +1603,6 @@ const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) ch
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
 pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String> {
-    // Without hints, only a view with keys of its own still names them. The
-    // search field already does, on its own line.
-    if !app.key_hints && (!takes_input(app) || app.editing) {
-        return Vec::new();
-    }
     let mut rows = Vec::new();
     let transport = if !takes_input(app) {
         if app.chapters.current(&app.queue_details).is_empty() {
@@ -1857,348 +1688,6 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
         .collect()
 }
 
-/// Rows the spectrum strip takes as part of the player, or none when this run
-/// has no local audio to analyze or the terminal is too short to spare them.
-fn strip_rows(app: &App, height: u16) -> u16 {
-    if app.shows_spectrum() && height >= 26 {
-        5
-    } else {
-        0
-    }
-}
-
-/// The player: what is on, what it is doing, and what it sounds like.
-fn draw_now_playing(frame: &mut Frame, app: &mut App, area: Rect, strip: u16) {
-    app.mouse.add(area, Spot::Player);
-    let palette = app.palette;
-    let dim = Style::default().fg(palette.secondary);
-    let player = app.shown_player().cloned();
-    let player = player.as_ref();
-    let area = match app.artwork.as_ref().filter(|_| area.height >= 6) {
-        Some(art) => {
-            // Half blocks carry two pixels a cell whatever its real shape.
-            let cell = app.cell.filter(|_| app.renderer.draws_pixels());
-            let (columns, height) = crate::artwork::square(area.width / 3, area.height, cell);
-            let split =
-                Layout::horizontal([Constraint::Length(columns), Constraint::Min(20)]).spacing(2);
-            let parts = split.split(area);
-            if app.renderer.draws_pixels() {
-                // Pixels are written after the cells are flushed, so the region
-                // is only claimed here: left blank so the cell renderer has
-                // nothing to put back over the image on a later frame.
-                app.artwork_area = Some(Rect { height, ..parts[0] });
-            } else {
-                frame.render_widget(
-                    Paragraph::new(art.half_blocks(parts[0].width, parts[0].height)),
-                    parts[0],
-                );
-            }
-            parts[1]
-        }
-        None => area,
-    };
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(strip),
-        Constraint::Length(1),
-    ])
-    .split(area);
-
-    // A label row: where it is playing, and how the queue is ordered.
-    let mut order: Vec<String> = Vec::new();
-    if !app.queue_id.is_empty() && app.queue_details["is_dynamic"] != true {
-        order.push(format!(
-            "SHUFFLE {}",
-            on_off(app.queue_details["shuffle_enabled"] == true)
-        ));
-        order.push(
-            match app.queue_details["repeat_mode"].as_str() {
-                Some("all") => "REPEAT ALL",
-                Some("one") => "REPEAT ONE",
-                _ => "REPEAT OFF",
-            }
-            .into(),
-        );
-    }
-    let where_playing = match player {
-        Some(p) if !p.available => format!("NOW PLAYING · {} · UNAVAILABLE", p.name.to_uppercase()),
-        Some(p) => format!("NOW PLAYING · {}", p.name.to_uppercase()),
-        None => "NO SPEAKER SELECTED".into(),
-    };
-    // A running sleep timer goes before the queue's order, and pushes it out
-    // where both would leave too little room for the speaker's name.
-    let order = order.join(" · ");
-    let mut right = Vec::new();
-    if let Some(sleep) = &app.sleep {
-        right.push(Span::styled(
-            sleep.clone(),
-            Style::default().fg(palette.accent),
-        ));
-        if columns(sleep) + 3 + columns(&order) + 30 <= rows[0].width as usize && !order.is_empty()
-        {
-            right.push(Span::raw(format!(" · {order}")));
-        }
-    } else {
-        right.push(Span::raw(order));
-    }
-    let right = Line::from(right);
-    let labels = Layout::horizontal([
-        Constraint::Min(10),
-        Constraint::Length((right.width() as u16).max(24)),
-    ])
-    .split(rows[0]);
-    frame.render_widget(Paragraph::new(where_playing).style(dim), labels[0]);
-    frame.render_widget(
-        Paragraph::new(right)
-            .style(dim)
-            .alignment(ratatui::layout::Alignment::Right),
-        labels[1],
-    );
-
-    // The title carries the most weight on screen, so it scrolls rather than
-    // being cut off.
-    let (title, scrolling) = marquee(&app.title, rows[1].width as usize, app.tick);
-    app.scrolling |= scrolling;
-    frame.render_widget(
-        Paragraph::new(title).style(Style::default().add_modifier(Modifier::BOLD)),
-        rows[1],
-    );
-
-    // The chapter sits beside the byline, taking at most half of its room.
-    let chapter = crate::chapters::label(app.chapters.current(&app.queue_details), app.elapsed)
-        .unwrap_or_default();
-    // Measured in columns, not characters: a wide name would otherwise be
-    // clipped by the layout instead of ending in an ellipsis.
-    let chapter_width = (columns(&chapter) as u16)
-        .saturating_add(2)
-        .min(rows[2].width.saturating_sub(16) / 2);
-    let chapter = fit_columns(&chapter, chapter_width.saturating_sub(2) as usize);
-    let second = Layout::horizontal([
-        Constraint::Min(10),
-        Constraint::Length(if chapter.is_empty() { 0 } else { chapter_width }),
-        Constraint::Length(16),
-    ])
-    .split(rows[2]);
-    frame.render_widget(Paragraph::new(app.artist.clone()).style(dim), second[0]);
-    frame.render_widget(
-        Paragraph::new(chapter)
-            .style(Style::default().fg(palette.accent))
-            .alignment(ratatui::layout::Alignment::Right),
-        second[1],
-    );
-    frame.render_widget(
-        Paragraph::new(format!(
-            "{} / {}",
-            duration(app.elapsed),
-            duration(app.duration)
-        ))
-        .style(dim)
-        .alignment(ratatui::layout::Alignment::Right),
-        second[2],
-    );
-
-    if strip > 0 {
-        let reason = spectrum(app, rows[3].width);
-        // Bars follow the audio, not the state of the interface, so this frame
-        // is never the last one while they are on screen.
-        app.animating |= reason.is_none();
-        crate::visualizer::render(
-            frame,
-            rows[3],
-            palette,
-            &app.visualizer,
-            reason.as_deref(),
-            app.spectrum_style,
-        );
-    }
-    draw_transport(frame, app, rows[4]);
-}
-
-fn on_off(value: bool) -> &'static str {
-    if value {
-        "ON"
-    } else {
-        "OFF"
-    }
-}
-
-/// Transport controls, the position within the item, and the volume. All four
-/// controls are always shown; the one matching the current state is filled, so
-/// the row reads as state rather than only as buttons.
-fn draw_transport(frame: &mut Frame, app: &App, area: Rect) {
-    let palette = app.palette;
-    let player = app.shown_player();
-    let state = player.map_or("", |p| p.state.as_str());
-    let columns = Layout::horizontal([
-        Constraint::Length(12),
-        Constraint::Min(10),
-        Constraint::Length(12),
-    ])
-    .split(area);
-
-    let dim = Style::default().fg(palette.secondary);
-    app.mouse
-        .add(columns[0], Spot::Key(crossterm::event::KeyCode::Char(' ')));
-    app.mouse.add(columns[1], Spot::Progress);
-    // The state is what the row is for, and it is said rather than drawn as
-    // buttons.
-    let label = match state {
-        "playing" => "PLAYING",
-        "paused" => "PAUSED",
-        "" => "IDLE",
-        _ => "STOPPED",
-    };
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(
-                format!("{} ", transport(state)),
-                Style::default().fg(palette.accent),
-            ),
-            Span::styled(
-                label,
-                Style::default()
-                    .fg(palette.accent)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        ])),
-        columns[0],
-    );
-    frame.render_widget(
-        Gauge::default()
-            .ratio(progress(app))
-            .gauge_style(Style::default().fg(palette.accent).bg(palette.selection))
-            .label(""),
-        columns[1],
-    );
-    let volume = match player {
-        Some(p) if p.details["volume_muted"] == true => "  MUTED".into(),
-        Some(p) => p.volume.map_or("  VOL —".into(), |v| format!("  VOL {v}")),
-        None => String::new(),
-    };
-    frame.render_widget(Paragraph::new(volume).style(dim), columns[2]);
-}
-
-fn draw_players(frame: &mut Frame, app: &App, area: Rect) {
-    app.mouse.add(area, Spot::Pane(Pane::Players));
-    let palette = app.palette;
-    let area = heading(frame, area, palette, "PLAYERS", app.focus == Focus::Players);
-    let area = draw_connection(frame, app, area);
-    let items: Vec<ListItem> = app
-        .players
-        .iter()
-        .map(|p| {
-            let selected = app.selected_id.as_deref() == Some(p.id.as_str());
-            ListItem::new(vec![
-                Line::from(format!("{} {}", if selected { "▶" } else { " " }, p.name)),
-                Line::styled(
-                    format!(
-                        "  {} · {}",
-                        if p.available {
-                            p.state.as_str()
-                        } else {
-                            "unavailable"
-                        },
-                        p.volume.map_or("volume —".into(), |v| format!("vol {v}%"))
-                    ),
-                    Style::default().fg(palette.secondary),
-                ),
-            ])
-        })
-        .collect();
-    let len = items.len();
-    let offset = app
-        .mouse
-        .offset(Pane::Players, len, area.height as usize / 2);
-    let mut state = ListState::default().with_offset(offset).with_selected(
-        (!app.players.is_empty())
-            .then_some(app.player_cursor.min(app.players.len().saturating_sub(1))),
-    );
-    frame.render_stateful_widget(
-        List::new(items)
-            .highlight_style(palette.selected().fg(palette.accent))
-            .highlight_symbol("› "),
-        area,
-        &mut state,
-    );
-    app.mouse.list(Pane::Players, area, state.offset(), 2, len);
-}
-
-/// Track rows: a number, the title over its artist, and a right-aligned state
-/// column carrying either what the item is doing or how long it runs.
-fn track_items<'a>(
-    tracks: &'a [TrackView],
-    palette: Palette,
-    numbered: bool,
-    playing: &str,
-    width: u16,
-    selected: Option<&HashSet<String>>,
-) -> Vec<ListItem<'a>> {
-    // The cursor takes two columns, the number four, the state column eight.
-    let state_width = 8usize;
-    let title_width =
-        (width as usize).saturating_sub(2 + if numbered { 4 } else { 0 } + state_width);
-    tracks
-        .iter()
-        .enumerate()
-        .map(|(index, track)| {
-            let position = if numbered {
-                format!("{:02}  ", index + 1)
-            } else {
-                String::new()
-            };
-            let state = if !playing.is_empty() && track.id == playing {
-                "PLAYING".into()
-            } else if track.duration > 0.0 {
-                duration(track.duration)
-            } else {
-                String::new()
-            };
-            let favorite = if track.media.as_ref().is_some_and(|media| media.favorite) {
-                " ♥"
-            } else {
-                ""
-            };
-            let selection = if selected.is_some_and(|selected| {
-                track
-                    .playable_track_uri()
-                    .is_some_and(|uri| selected.contains(uri))
-            }) {
-                " ✓"
-            } else {
-                ""
-            };
-            let title_text_width =
-                title_width.saturating_sub(favorite.chars().count() + selection.chars().count());
-            let title = truncate(&track.title, title_text_width);
-            ListItem::new(vec![
-                Line::from(vec![
-                    Span::raw(format!(
-                        "{position}{title:<title_text_width$}{favorite}{selection}"
-                    )),
-                    Span::styled(
-                        format!("{state:>state_width$}"),
-                        Style::default().fg(if state == "PLAYING" {
-                            palette.accent
-                        } else {
-                            palette.secondary
-                        }),
-                    ),
-                ]),
-                Line::styled(
-                    format!(
-                        "{}{}",
-                        " ".repeat(position.len()),
-                        truncate(&track.artist, title_width)
-                    ),
-                    Style::default().fg(palette.secondary),
-                ),
-            ])
-        })
-        .collect()
-}
-
 /// How many terminal columns `text` takes.
 pub(crate) fn columns(text: &str) -> usize {
     ratatui::text::Span::raw(text).width()
@@ -2224,82 +1713,6 @@ pub(crate) fn fit_columns(text: &str, width: usize) -> String {
         cut.push('…');
     }
     cut
-}
-
-fn truncate(text: &str, width: usize) -> String {
-    let characters: Vec<char> = text.chars().collect();
-    if characters.len() <= width {
-        return text.to_owned();
-    }
-    characters
-        .into_iter()
-        .take(width.saturating_sub(1))
-        .chain(['…'])
-        .collect()
-}
-
-fn draw_list(
-    frame: &mut Frame,
-    app: &App,
-    pane: Pane,
-    area: Rect,
-    items: Vec<ListItem>,
-    cursor: usize,
-    empty: &str,
-) {
-    let palette = app.palette;
-    if items.is_empty() {
-        frame.render_widget(
-            Paragraph::new(empty).style(Style::default().fg(palette.secondary)),
-            area,
-        );
-        return;
-    }
-    let len = items.len();
-    let mut state = ListState::default()
-        .with_offset(app.mouse.offset(pane, len, area.height as usize / 2))
-        .with_selected(Some(cursor.min(len.saturating_sub(1))));
-    frame.render_stateful_widget(
-        List::new(items)
-            .highlight_style(palette.selected())
-            .highlight_symbol("› "),
-        area,
-        &mut state,
-    );
-    app.mouse.list(pane, area, state.offset(), 2, len);
-}
-
-/// Column headings for a track table, so the state column is readable as one.
-fn columns_header(frame: &mut Frame, area: Rect, palette: Palette, numbered: bool) -> Rect {
-    let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
-    let lead = if numbered { "  #   TITLE" } else { "  TITLE" };
-    let width = rows[0].width as usize;
-    let heading = format!("{lead:<0$}{1:>8}", width.saturating_sub(8), "STATE");
-    frame.render_widget(
-        Paragraph::new(heading).style(Style::default().fg(palette.secondary)),
-        rows[0],
-    );
-    rows[1]
-}
-
-fn draw_queue(frame: &mut Frame, app: &App, area: Rect) {
-    app.mouse.add(area, Spot::Pane(Pane::Queue));
-    let palette = app.palette;
-    let label = format!("QUEUE · {}", count(app.queue.len(), "item").to_uppercase());
-    let area = heading(frame, area, palette, &label, app.focus == Focus::Queue);
-    let playing = app.queue_details["current_item"]["queue_item_id"]
-        .as_str()
-        .unwrap_or_default();
-    let body = columns_header(frame, area, palette, true);
-    draw_list(
-        frame,
-        app,
-        Pane::Queue,
-        body,
-        track_items(&app.queue, palette, true, playing, body.width, None),
-        app.queue_cursor,
-        "  Queue is empty or not loaded",
-    );
 }
 
 /// Why there are no search results to show.
@@ -2330,41 +1743,6 @@ impl Search {
     }
 }
 
-fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
-    app.mouse.add(area, Spot::Pane(Pane::Search));
-    let palette = app.palette;
-    let label = format!(
-        "SEARCH · {}",
-        count(app.results.len(), "result").to_uppercase()
-    );
-    let area = heading(
-        frame,
-        area,
-        palette,
-        &label,
-        app.focus == Focus::Search || app.editing,
-    );
-    draw_list(
-        frame,
-        app,
-        Pane::Search,
-        area,
-        track_items(
-            &app.results,
-            palette,
-            false,
-            "",
-            area.width,
-            Some(&app.search_selection),
-        ),
-        app.search_cursor,
-        &app.search.note().map_or_else(
-            || "  / search for tracks across providers".into(),
-            |note| format!("  {note}"),
-        ),
-    );
-}
-
 pub(crate) fn progress(app: &App) -> f64 {
     if app.duration > 0.0 && app.elapsed.is_finite() && app.duration.is_finite() {
         (app.elapsed / app.duration).clamp(0.0, 1.0)
@@ -2381,58 +1759,18 @@ pub(crate) fn transport(state: &str) -> &'static str {
     }
 }
 
-/// Advance the visualizer for this frame and report why it is empty when it
-/// is. Bars are only ever drawn from decoded samples this process is playing.
-pub(crate) fn spectrum(app: &mut App, width: u16) -> Option<String> {
+/// Advance the visualizer for this frame and say whether there is anything to
+/// draw. Bars are only ever drawn from decoded samples this process is playing.
+pub(crate) fn spectrum(app: &mut App, width: u16) -> bool {
     let (bars, _, _) = crate::visualizer::columns(width, app.spectrum_style);
     let now = std::time::Instant::now();
-    let captured = app.spectrum.as_ref().map(|analyzer| analyzer.capture(now));
-    app.visualizer.update(
-        match captured {
-            Some(Ok(bands)) => Some(bands),
-            _ => None,
-        },
-        bars,
-        now,
-    );
-    match captured {
-        Some(Ok(_)) => None,
-        Some(Err("no local audio")) => Some(app.silence()),
-        Some(Err(reason)) => Some(reason.into()),
-        None => Some("local audio is off · MA-TUI is not a speaker this run".into()),
-    }
+    let bands = app.spectrum.as_ref().and_then(|a| a.capture(now).ok());
+    let heard = bands.is_some();
+    app.visualizer.update(bands, bars, now);
+    heard
 }
 
-/// A horizontal rule separating one band of the interface from the next.
-fn rule(frame: &mut Frame, area: Rect, palette: Palette) {
-    if area.height == 0 {
-        return;
-    }
-    frame.render_widget(
-        Paragraph::new("─".repeat(area.width as usize))
-            .style(Style::default().fg(palette.secondary)),
-        area,
-    );
-}
-
-/// A vertical rule between two columns.
-fn divider(frame: &mut Frame, area: Rect, palette: Palette) {
-    let middle = Rect {
-        x: area.x + area.width / 2,
-        width: 1.min(area.width),
-        ..area
-    };
-    frame.render_widget(
-        Paragraph::new(vec![Line::raw("│"); area.height as usize])
-            .style(Style::default().fg(palette.secondary)),
-        middle,
-    );
-}
-
-/// Draw a pane's heading and return the area left for its content. There are no
-/// boxes anywhere in this interface: a dim label and the space around it do the
-/// separating that borders used to, which is quieter and gives back two columns
-/// and two rows per pane.
+/// Draw the heading of what covers a pane and return the area left below it.
 pub(crate) fn heading(
     frame: &mut Frame,
     area: Rect,
@@ -2473,10 +1811,6 @@ pub fn marquee(text: &str, width: usize, step: u64) -> (String, bool) {
         characters[offset..offset + width].iter().collect(),
         phase < travel + HOLD * 2,
     )
-}
-
-fn count(n: usize, noun: &str) -> String {
-    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 
 pub fn duration(seconds: f64) -> String {

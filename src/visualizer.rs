@@ -479,14 +479,12 @@ fn render_braille(
     frame.render_widget(Paragraph::new(std::mem::take(lines)), area);
 }
 
-/// Draw the bars over `area`. `reason` replaces them with a flat baseline and
-/// an explanation when there is no local audio to show.
+/// Draw the bars over `area`.
 pub fn render(
     frame: &mut ratatui::Frame,
     area: Rect,
     palette: Palette,
     meter: &Meter,
-    reason: Option<&str>,
     style: crate::config::Spectrum,
 ) {
     if area.width == 0 || area.height == 0 {
@@ -495,24 +493,6 @@ pub fn render(
     let (bars, bar, gap) = columns(area.width, style);
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::with_capacity(height);
-    if let Some(reason) = reason {
-        // A flat baseline with the reason: never motion that means nothing.
-        for row in 0..height {
-            if row + 1 == height {
-                let dots = "·".repeat(area.width as usize);
-                lines.push(Line::styled(dots, Style::default().fg(palette.secondary)));
-            } else if row + 2 == height && area.width as usize > reason.len() + 2 {
-                lines.push(Line::styled(
-                    format!(" {reason}"),
-                    Style::default().fg(palette.secondary),
-                ));
-            } else {
-                lines.push(Line::raw(""));
-            }
-        }
-        frame.render_widget(Paragraph::new(lines), area);
-        return;
-    }
     if style == crate::config::Spectrum::Braille {
         render_braille(frame, area, palette, meter, &mut lines);
         return;

@@ -16,18 +16,6 @@ pub enum Spectrum {
     Off,
 }
 
-/// How the screen is arranged.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Layout {
-    /// The player on top, speakers and queue beside the browser.
-    #[default]
-    Classic,
-    /// Bordered panes: a library sidebar, one table with a line per item, and
-    /// a play bar at the bottom.
-    Panes,
-}
-
 /// What Enter and a double-click do with something that plays rather than opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,7 +32,7 @@ pub enum TrackAction {
     AddToQueue,
 }
 
-/// How the `panes` layout says which provider an item comes from.
+/// How the tables and the player say which provider an item comes from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
@@ -163,13 +151,15 @@ pub struct Config {
     pub spectrum: Spectrum,
     /// Show album art, where the terminal and the server can both supply it.
     pub album_art: AlbumArt,
-    pub layout: Layout,
+    /// There was a choice of layouts once. A file that still has it is read.
+    #[serde(skip_serializing)]
+    pub layout: serde::de::IgnoredAny,
     pub source: Source,
     /// Name the keys at the bottom of the screen. Off leaves one status line.
     pub key_hints: bool,
-    /// Start with the now playing panel open, in the panes layout.
+    /// Start with the now playing panel open.
     pub now_playing: bool,
-    /// Show the line being sung in the player, in the panes layout.
+    /// Show the line being sung in the player.
     pub player_lyrics: bool,
     /// How much before its time a line of lyrics is marked. One that changes
     /// just as it is sung seems late.
@@ -201,7 +191,7 @@ impl Default for Config {
             remember_volume: false,
             spectrum: Spectrum::default(),
             album_art: AlbumArt::default(),
-            layout: Layout::default(),
+            layout: serde::de::IgnoredAny,
             source: Source::default(),
             key_hints: true,
             now_playing: false,

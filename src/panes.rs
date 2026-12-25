@@ -1,7 +1,6 @@
-//! The `panes` layout: a library sidebar, one table, and a play bar.
+//! The screen: a library sidebar, one table, and the player at the bottom.
 //!
-//! It draws the same state as the classic layout and takes the same keys. The
-//! library is the browser's home page, so it stays in the sidebar while what
+//! The library is the browser's home page, so it stays in the sidebar while what
 //! was opened from it fills the table, and going back leads to it.
 use crate::{
     mouse::{Pane, Spot},
@@ -24,22 +23,25 @@ use std::ops::Range;
 const WIDE: u16 = 150;
 /// Below this height the search row gives its lines to the table.
 const TALL: u16 = 20;
+const PLAYER: u16 = 6;
 
 pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
-    let hints = if app.key_hints {
-        ui::hint_rows(app, area.width as usize, 2)
-    } else {
-        Vec::new()
-    };
     let top = if area.height >= TALL || app.editing {
         3
     } else {
         0
     };
+    let hints = if app.key_hints {
+        // All of them where the library and players keep enough rows.
+        let spare = area.height.saturating_sub(top + PLAYER + 24);
+        ui::hint_rows(app, area.width as usize, spare.max(3) as usize)
+    } else {
+        Vec::new()
+    };
     let rows = Layout::vertical([
         Constraint::Length(top),
         Constraint::Min(3),
-        Constraint::Length(6),
+        Constraint::Length(PLAYER),
         Constraint::Length(hints.len() as u16),
     ])
     .split(area);
@@ -744,7 +746,7 @@ fn draw_results(
     };
     let room = inner.width.saturating_sub(lead + taken) as usize;
     let rows = found().zip(marks).map(|(track, mark)| {
-        // The panel says what `title` has in front for the classic list.
+        // The panel says what `title` has in front.
         let title = track.media.as_ref().map_or(&track.title, |m| &m.title);
         let mut line = credited(title, &track.artist, room, palette);
         if lead > 0 {
@@ -922,7 +924,8 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
         Constraint::Length(4),
         Constraint::Length(2),
         Constraint::Fill(3),
-        Constraint::Fill(2),
+        // Details end in how far an episode was played.
+        Constraint::Fill(if tracks { 2 } else { 3 }),
     ];
     if shown == Shown::Code {
         header.insert(1, "");
@@ -1035,6 +1038,13 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         Some(p) => p.name.clone(),
         None => "No player selected".into(),
     };
+    if app.demo {
+        title.insert_str(0, "OFFLINE DEMO | ");
+    }
+    // Before the rest, which a narrow window cuts off.
+    if let Some(sleep) = &app.sleep {
+        title.push_str(&format!(" | {sleep}"));
+    }
     if !app.queue_id.is_empty() && app.queue_details["is_dynamic"] != true {
         let shuffle = app.queue_details["shuffle_enabled"] == true;
         let repeat = match app.queue_details["repeat_mode"].as_str() {
@@ -1068,9 +1078,6 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
             }
         }
         None => {}
-    }
-    if let Some(sleep) = &app.sleep {
-        title.push_str(&format!(" | {sleep}"));
     }
     let mut inner = pane(frame, area, palette, &title, false);
     let mut quality =
@@ -1129,14 +1136,13 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         let parts = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)])
             .spacing(2)
             .split(text);
-        if ui::spectrum(app, parts[1].width).is_none() {
+        if ui::spectrum(app, parts[1].width) {
             app.animating = true;
             crate::visualizer::render(
                 frame,
                 parts[1],
                 palette,
                 &app.visualizer,
-                None,
                 app.spectrum_style,
             );
             text = parts[0];
@@ -1149,7 +1155,9 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     if let Some(chapter) =
         crate::chapters::label(app.chapters.current(&app.queue_details), app.elapsed)
     {
-        byline.push(Span::styled(format!(" · {chapter}"), dim));
+        let room = (text.width as usize).saturating_sub(ui::columns(&app.artist));
+        let chapter = ui::fit_columns(&format!(" · {chapter}"), room);
+        byline.push(Span::styled(chapter, dim));
     }
     let status = ui::status_line(app);
     let said = ui::status_style(app);

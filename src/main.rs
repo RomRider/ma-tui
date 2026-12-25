@@ -424,10 +424,7 @@ async fn main() -> Result<()> {
             // never routes audio through this machine.
             spectrum: speaker.as_ref().map(|(_, spectrum, _)| spectrum.clone()),
             // The library is where browsing starts when it has a pane.
-            focus: match config.layout {
-                ma_tui::config::Layout::Classic => ui::Focus::Players,
-                ma_tui::config::Layout::Panes => ui::Focus::Music,
-            },
+            focus: ui::Focus::Music,
             renderer,
             local_endpoint: local_id.map(str::to_owned),
             speaker_elsewhere: elsewhere,

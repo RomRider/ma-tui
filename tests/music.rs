@@ -497,15 +497,16 @@ fn folder_and_collection_queue_choices_preserve_browse_target_and_uri() {
 fn music_rows_show_selection_independently_of_cursor_highlight() {
     let mut app = connected();
     app.music.page.title = "Tracks".into();
+    app.music.page.target = Target::RecentlyAdded;
     app.music.page.items = vec![named_track("one"), named_track("two")];
     press(&mut app, KeyCode::Char('x'));
     press(&mut app, KeyCode::Down);
 
     let width = 60;
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 8))
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 24))
         .expect("create test terminal");
     terminal
-        .draw(|frame| ma_tui::music::draw(frame, &app, frame.area()))
+        .draw(|frame| ma_tui::ui::draw(frame, &mut app))
         .expect("render browser");
     let buffer = terminal.backend().buffer();
     let lines: Vec<String> = buffer
@@ -514,14 +515,13 @@ fn music_rows_show_selection_independently_of_cursor_highlight() {
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
     assert!(lines.iter().any(|line| line.contains("1 selected")));
+    let row = |text: &str| lines.iter().find(|line| line.contains(text)).unwrap();
     assert!(
-        lines.iter().any(|line| line.contains("[x] ♪ Fixture one")),
+        row("Fixture one").contains('✓'),
         "selected row keeps its marker when the cursor leaves"
     );
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("▸ [ ] ♪ Fixture two")),
+        !row("Fixture two").contains('✓'),
         "cursor highlighting is a separate visual state"
     );
 }

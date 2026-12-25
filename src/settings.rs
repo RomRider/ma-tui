@@ -1,8 +1,8 @@
 use crate::{
     api::ApiClient,
     config::{
-        AlbumArt, Config, Layout as Arrangement, LibraryEntry, Source, Spectrum, StreamFormat,
-        TrackAction, LYRICS_LEAD_MAX,
+        AlbumArt, Config, LibraryEntry, Source, Spectrum, StreamFormat, TrackAction,
+        LYRICS_LEAD_MAX,
     },
     mouse::{Mouse, Spot},
     theme::Palette,
@@ -33,18 +33,17 @@ pub const FORMAT: usize = 9;
 pub const TRACK: usize = 10;
 pub const MPRIS: usize = 11;
 pub const NOTIFICATIONS: usize = 12;
-pub const ARRANGEMENT: usize = 13;
-pub const ART: usize = 14;
-pub const SPECTRUM: usize = 15;
-pub const SOURCE: usize = 16;
-pub const PANEL: usize = 17;
-pub const LYRICS: usize = 18;
-pub const TIMING: usize = 19;
-pub const HINTS: usize = 20;
-pub const MOUSE: usize = 21;
-pub const CONFIRM: usize = 22;
+pub const ART: usize = 13;
+pub const SPECTRUM: usize = 14;
+pub const SOURCE: usize = 15;
+pub const PANEL: usize = 16;
+pub const LYRICS: usize = 17;
+pub const TIMING: usize = 18;
+pub const HINTS: usize = 19;
+pub const MOUSE: usize = 20;
+pub const CONFIRM: usize = 21;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 23;
+pub const LIBRARY: usize = 22;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -52,8 +51,8 @@ const FIELDS: usize = SAVE + 1;
 const BOXES: [(&str, std::ops::Range<usize>); 5] = [
     ("Connection", SERVER..NAME),
     ("This computer as a speaker", NAME..TRACK),
-    ("Playback", TRACK..ARRANGEMENT),
-    ("Appearance", ARRANGEMENT..LIBRARY),
+    ("Playback", TRACK..ART),
+    ("Appearance", ART..LIBRARY),
     ("Shown in the library", LIBRARY..SAVE),
 ];
 
@@ -71,7 +70,6 @@ const LABELS: [&str; SAVE] = [
     "Enter/double-click",
     "Media keys",
     "Notifications",
-    "Layout",
     "Album art",
     "Spectrum",
     "Music source",
@@ -248,11 +246,6 @@ impl Settings {
             ),
             MPRIS => config.mpris = !config.mpris,
             NOTIFICATIONS => config.notifications = !config.notifications,
-            ARRANGEMENT => cycle(
-                &mut config.layout,
-                &[Arrangement::Classic, Arrangement::Panes],
-                forward,
-            ),
             ART => cycle(
                 &mut config.album_art,
                 &[
@@ -415,11 +408,6 @@ impl Settings {
             .into(),
             MPRIS => on_off(config.mpris),
             NOTIFICATIONS => on_off(config.notifications),
-            ARRANGEMENT => match config.layout {
-                Arrangement::Classic => "classic",
-                Arrangement::Panes => "panes",
-            }
-            .into(),
             ART => match config.album_art {
                 AlbumArt::Auto => "automatic",
                 AlbumArt::Kitty => "kitty",
@@ -479,12 +467,11 @@ impl Settings {
             TRACK => "What Enter and a double-click do with a track. Playing replaces the queue; \"play from here\" also adds what follows in an album or playlist. P and a right-click always open the menu.",
             MPRIS => "Let the media keys and desktop bars control the player.",
             NOTIFICATIONS => "Show a desktop notification when the track changes. Needs media keys on.",
-            ARRANGEMENT => "Classic has the player on top. Panes has a library sidebar and the player at the bottom.",
             ART => "Automatic picks the best your terminal can draw. Blocks work in every terminal.",
             SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
-            SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room. In the panes layout.",
-            PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it. In the panes layout.",
-            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. L shows them all. In the panes layout.",
+            SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room.",
+            PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it.",
+            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. L shows them all.",
             TIMING => "Move the marked line if it is late or early. A little earlier seems right to most. Right makes it earlier, left later.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
@@ -985,13 +972,6 @@ pub fn show(app: &mut App, config: &Config) {
         app.now_playing = config.now_playing;
     }
     app.confirm_quit = config.confirm_quit;
-    if app.layout != config.layout {
-        app.narrowing = false;
-    }
-    app.layout = config.layout;
-    if app.layout == Arrangement::Classic && app.focus == crate::ui::Focus::Library {
-        app.focus = crate::ui::Focus::Music;
-    }
     app.source = config.source;
     app.player_lyrics = config.player_lyrics;
     app.lyrics_lead = f64::from(config.lyrics_lead_ms) / 1000.0;
@@ -1058,7 +1038,7 @@ mod tests {
             edit(&mut new);
             (same_speaker(&old, &new), only_display(&old, &new))
         };
-        assert_eq!(change(|c| c.layout = Arrangement::Panes), (true, true));
+        assert_eq!(change(|c| c.key_hints = false), (true, true));
         assert_eq!(change(|c| c.volume = 100), (true, true));
         assert_eq!(change(|c| c.album_art = AlbumArt::Off), (true, false));
         assert_eq!(change(|c| c.notifications = true), (true, false));

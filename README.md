@@ -8,8 +8,8 @@ no companion player process is required.
 > This is RomRider's fork of [brdweb/ma-tui](https://github.com/brdweb/ma-tui),
 > where MA-TUI comes from. It adds, among other things:
 >
-> - A `panes` layout like spotatui's: a library sidebar, one line per item, search
->   results by kind and the player at the bottom
+> - A new screen like spotatui's, in place of the original one: a library sidebar,
+>   one line per item, search results by kind and the player at the bottom
 > - Mouse control everywhere
 > - Lyrics that follow the song, beside the table and in the player
 > - Sharp album art in kitty and Ghostty, and a now playing panel
@@ -19,8 +19,7 @@ no companion player process is required.
 > - Fixes, such as music that started by itself and a process left behind by a
 >   closed terminal
 >
-> The new layout is not the default: choose **Panes** under **F2**, or set
-> `layout = "panes"`. The fork has no packages of its own yet, so
+> The fork has no packages of its own yet, so
 > [build it from source](#build-and-local-install). Please do not report problems
 > with it to the original project.
 
@@ -39,9 +38,7 @@ MA-TUI targets **Music Assistant 2.11.1** and also works with 2.10.x. Its 1.0 sc
 but other server versions and audio devices may behave differently.
 See [Known limitations](#known-limitations).
 
-![MA-TUI showing the player, speaker list and music browser](docs/images/screenshot.png)
-
-*The original layout, `classic`.*
+![MA-TUI showing the library, a list of tracks, the lyrics and the player, with sample data](docs/images/screenshot.png)
 
 ## Installation
 
@@ -156,34 +153,32 @@ Music Assistant's current queue-item metadata may add compact file details such
 as `FLAC 96 kHz 24-bit stereo` or `MP3 320 kbps`. Failed and reconnecting
 states show a short fixed connection/output reason, never raw server or driver
 diagnostics.
-The `panes` layout shows the source and the quality of the file in the border of the player,
-whichever speaker plays it. Where Music Assistant reports it, the format sent to
+The border of the player shows the source and the quality of the file, whichever speaker plays it. Where Music Assistant reports it, the format sent to
 the speaker follows if that is another one, then **bit-perfect** or what was done
 to the sound: **levelled** (volume normalization), **DSP**, **crossfade** and the
 playback speed. The speaker itself may still convert it.
-The bottom two hint lines name the keys for the focused pane and the transport.
-Set `key_hints = false` to leave a single status line there instead; menus and
-text fields still name their keys, and **?** lists every key.
+The lines at the bottom name the keys for the focused pane and the transport. Set
+`key_hints = false` to give them to the rest of the screen; **?** lists every key.
 
-`layout = "panes"` arranges the screen as bordered panes with one line per item:
+The screen has bordered panes with one line per item:
 the library and players in a sidebar, one table for whatever is open, and a small
 player at the bottom. The table shows the queue until something is opened, and a
 wide window keeps the queue beside it. Pressing **b** in the table returns to the
 library. Search results have a panel for each kind; where they do not all fit,
-one is shown at a time and **Tab** leads to the next. The default is
-`layout = "classic"`.
+one is shown at a time and **Tab** leads to the next. A `layout` left in a config
+file from when there was another one is ignored.
 
-The mouse works in both layouts. A click selects a row and a click on the selected
+The mouse works everywhere. A click selects a row and a click on the selected
 row does what Enter does, except that a track or anything else that plays needs a
-double-click; in the `panes` sidebar one click is enough. The wheel
+double-click; in the sidebar one click is enough. The wheel
 moves through the list under the pointer, and changes the volume over the player.
-In the `panes` layout, **‹ Back** in a pane's title leaves it, to the
+**‹ Back** in a pane's title leaves it, to the
 search results if it was opened from them, and the
-**Queue** box shows the queue and hides it again. The player there has buttons too. Click the progress bar to seek, the play state to pause or resume, and right-click
+**Queue** box shows the queue and hides it again. The player has buttons too. Click the progress bar to seek, the title to pause or resume, and right-click
 an item for its menu, in the queue too. While MA-TUI has the mouse, hold Shift to select
 text, or set `mouse = false`.
 
-`source` sets how the `panes` layout shows where music comes from: `"code"` (the
+`source` sets how to show where music comes from: `"code"` (the
 default) puts two letters in front of the title, such as `SP` for Spotify, with a
 `+` if other providers have it too, `"column"` shows the name where there is room
 and `"off"` nothing. The border below a list spells out the sources of the selected
@@ -216,7 +211,7 @@ playback.
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift-Tab | Cycle players, queue, music and search panes, and in the `panes` layout the library and the panels of the search results |
+| Tab / Shift-Tab | Cycle players, queue, music and search panes, the library and the panels of the search results |
 | Up/Down or j/k | Move highlighted row |
 | Enter in players | Select a player without starting playback |
 | Space or p | Play/pause selected player's MA queue |
@@ -237,7 +232,7 @@ playback.
 | i in music/search | Details of a podcast, episode or audiobook: show notes, date, people, links; Esc closes |
 | t in details | Read the episode's transcript, when the server has one (Music Assistant 2.11); t again returns to the details |
 | End in a transcript | While that episode plays, follow playback again after scrolling by hand |
-| L | Lyrics of the playing track. In the `panes` layout they take the place of what comes next in the now playing panel, follow the music and change with the track; the wheel scrolls them, a click follows again and a double-click on a timed line plays from there. In a window too narrow for the panel, in the classic layout and from the item menu they open over the browser, where End follows again. With `player_lyrics = true` (**Lyrics in player** in the settings) the player of the `panes` layout shows the line being sung and the next one while the panel does not; that looks up the lyrics of every track that plays. Lines are marked 0.3 seconds before their time, or as `lyrics_lead_ms` (**Lyrics timing**) says |
+| L | Lyrics of the playing track. They take the place of what comes next in the now playing panel, follow the music and change with the track; the wheel scrolls them, a click follows again and a double-click on a timed line plays from there. In a window too narrow for the panel and from the item menu they open over the browser, where End follows again. With `player_lyrics = true` (**Lyrics in player** in the settings) the player shows the line being sung and the next one while the panel does not; that looks up the lyrics of every track that plays. Lines are marked 0.3 seconds before their time, or as `lyrics_lead_ms` (**Lyrics timing**) says |
 | F | Toggle favourite on the now-playing item |
 | x in music/search | Select or deselect an available, playable track |
 | A in music/search | Choose Replace queue or Add to queue for selected tracks in displayed order |
@@ -246,10 +241,10 @@ playback.
 | Backspace in music | Go back, restoring the previous selection |
 | [ / ] in music | Previous / next library page (100 items per page) |
 | o in music | Cycle the library sort |
-| t / Ctrl-F | Filter a library listing on the server; Enter applies, Esc cancels. In the `panes` layout, also narrow an open page, the queue or the search results as you type; Enter keeps the filter, Esc clears it. Some terminals keep Ctrl-F to themselves |
+| t / Ctrl-F | Filter a library listing on the server; Enter applies, Esc cancels. Also narrow an open page, the queue or the search results as you type; Enter keeps the filter, Esc clears it. Some terminals keep Ctrl-F to themselves |
 | F4 | Focus the queue pane |
 | d | Focus the players pane, which lists this computer first, then the others by name, unavailable ones last; Esc returns |
-| v | Show or hide the now playing panel of the `panes` layout: a large cover, the track and what comes next. It needs 90 columns; a click on the cover does the same, and `now_playing = true` starts with it |
+| v | Show or hide the now playing panel: a large cover, the track and what comes next. It needs 90 columns; a click on the cover does the same, and `now_playing = true` starts with it |
 | Esc | Leave search, go back in the browser, or close a menu |
 | Enter in queue | Play highlighted existing queue item |
 | P in queue | Open the item's menu: play, move, remove, radio, library and lyrics |
@@ -313,13 +308,12 @@ delayed more than three seconds are dropped.
 
 ### Spectrum and album art
 
-The spectrum is part of the player whenever local audio is on and the terminal is
-tall enough. It is drawn in braille; set `spectrum = "blocks"` for a font without
-braille coverage. `"off"` hides it. The seek bar of the
-`panes` layout is braille too, except with `"blocks"`. The bars analyze the audio MA-TUI itself is playing, aligned to
+The spectrum is part of the player while music plays on this computer and the terminal
+is wide enough. It is drawn in braille; set `spectrum = "blocks"` for a font without
+braille coverage. `"off"` hides it. The seek bar is braille too, except with `"blocks"`. The bars analyze the audio MA-TUI itself is playing, aligned to
 when each sample is scheduled to be emitted — device buffering and acoustic
 latency are not measured. A remote speaker's audio never passes through this
-computer, so the strip names the playing speaker instead of inventing a display.
+computer, so there is no spectrum for it.
 
 Album art sits beside it. `album_art = "auto"` asks the terminal whether it draws
 kitty graphics or sixel and falls back to colour half blocks; `kitty`, `sixel` and

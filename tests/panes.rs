@@ -1,7 +1,6 @@
-//! The `panes` layout. All names here are invented.
+//! What the screen shows and which keys lead where. All names are invented.
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ma_tui::{
-    config::Layout,
     music::{Media, Target},
     ui::{self, Action, App, Focus, PlayerView, TrackView},
 };
@@ -21,7 +20,6 @@ fn track(number: usize) -> Media {
 
 fn app() -> App {
     App {
-        layout: Layout::Panes,
         key_hints: false,
         focus: Focus::Music,
         connected: true,
@@ -225,7 +223,6 @@ fn sources_are_shown_as_configured() {
         mapped(1, &["opensubsonic"]),
     ];
     let mut app = App {
-        layout: Layout::Panes,
         connected: true,
         focus: Focus::Music,
         content: Focus::Music,
@@ -360,19 +357,16 @@ fn tab_reaches_the_library_and_leaves_the_open_page_alone() {
 fn the_spectrum_can_be_turned_off() {
     use ma_tui::config::Spectrum;
     let analyzer = ma_tui::visualizer::Analyzer::new();
-    for layout in [Layout::Panes, Layout::Classic] {
-        let mut app = app();
-        app.layout = layout;
-        app.spectrum = Some(analyzer.clone());
-        assert!(app.shows_spectrum());
-        app.spectrum_style = Spectrum::Off;
-        assert!(!app.shows_spectrum());
-        let without = screen(&mut app, 130, 40);
-        // Nothing keeps the screen redrawing either.
-        assert!(!app.animating);
-        app.spectrum = None;
-        assert_eq!(screen(&mut app, 130, 40), without);
-    }
+    let mut app = app();
+    app.spectrum = Some(analyzer.clone());
+    assert!(app.shows_spectrum());
+    app.spectrum_style = Spectrum::Off;
+    assert!(!app.shows_spectrum());
+    let without = screen(&mut app, 130, 40);
+    // Nothing keeps the screen redrawing either.
+    assert!(!app.animating);
+    app.spectrum = None;
+    assert_eq!(screen(&mut app, 130, 40), without);
 }
 
 #[test]
@@ -680,12 +674,8 @@ fn a_search_says_that_it_runs_and_when_it_finds_nothing() {
         action
     };
     let shows = |app: &mut App, text: &str| {
-        for layout in [Layout::Panes, Layout::Classic] {
-            app.layout = layout;
-            let rows = screen(app, 120, 30);
-            assert!(rows.iter().any(|row| row.contains(text)), "{rows:#?}");
-        }
-        app.layout = Layout::Panes;
+        let rows = screen(app, 120, 30);
+        assert!(rows.iter().any(|row| row.contains(text)), "{rows:#?}");
     };
     search(&mut app, "first");
     shows(&mut app, "Searching for “first”…");
@@ -727,101 +717,86 @@ fn a_search_says_that_it_runs_and_when_it_finds_nothing() {
 #[test]
 fn the_players_say_when_there_is_no_connection() {
     use ma_tui::{controller::Update, presentation::apply};
-    for layout in [Layout::Panes, Layout::Classic] {
-        // Before the first answer nothing has gone wrong yet.
-        let mut app = App {
-            layout,
-            ..App::default()
-        };
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(text.contains("Connecting…"), "{text}");
-        assert!(!text.contains("No players"), "{text}");
+    // Before the first answer nothing has gone wrong yet.
+    let mut app = App::default();
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(text.contains("Connecting…"), "{text}");
+    assert!(!text.contains("No players"), "{text}");
 
-        apply(&mut app, Update::Offline("timeout".into()));
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(text.contains("Not connected, retrying…"), "{text}");
-        assert!(!text.contains("Connecting…"), "{text}");
+    apply(&mut app, Update::Offline("timeout".into()));
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(text.contains("Not connected, retrying…"), "{text}");
+    assert!(!text.contains("Connecting…"), "{text}");
 
-        // The last known players stay listed below it.
-        let mut app = self::app();
-        app.layout = layout;
-        apply(&mut app, Update::Offline("timeout".into()));
-        let rows = screen(&mut app, 140, 40);
-        let row = |text: &str| rows.iter().position(|row| row.contains(text));
-        assert!(row("Not connected, retrying…") < row("Office"), "{rows:#?}");
-        assert!(row("Not connected, retrying…").is_some());
+    // The last known players stay listed below it.
+    let mut app = self::app();
+    apply(&mut app, Update::Offline("timeout".into()));
+    let rows = screen(&mut app, 140, 40);
+    let row = |text: &str| rows.iter().position(|row| row.contains(text));
+    assert!(row("Not connected, retrying…") < row("Office"), "{rows:#?}");
+    assert!(row("Not connected, retrying…").is_some());
 
-        apply(&mut app, Update::Players(Vec::new()));
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(!text.contains("Not connected"), "{text}");
-        assert_eq!(
-            text.contains("No players"),
-            layout == Layout::Panes,
-            "{text}"
-        );
-    }
+    apply(&mut app, Update::Players(Vec::new()));
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(!text.contains("Not connected"), "{text}");
+    assert!(text.contains("No players"), "{text}");
 }
 
 #[test]
 fn the_player_before_stays_until_the_new_queue_is_there() {
     use ma_tui::{api::Queue, controller::Update, presentation::apply};
     use std::time::{Duration, Instant};
-    for layout in [Layout::Panes, Layout::Classic] {
-        let start = || {
-            let mut app = app();
-            app.layout = layout;
-            app.queue_id = "office-queue".into();
-            app.queue_details = json!({"shuffle_enabled": true, "repeat_mode": "all",
+    let start = || {
+        let mut app = app();
+        app.queue_id = "office-queue".into();
+        app.queue_details = json!({"shuffle_enabled": true, "repeat_mode": "all",
                 "current_item": {"name": "Queued 2", "media_item": {"name": "Queued 2"}}});
-            app.players.push(PlayerView {
-                id: "kitchen".into(),
-                name: "Kitchen".into(),
-                available: true,
-                ..Default::default()
-            });
-            app.focus = Focus::Players;
-            app.player_cursor = 1;
-            let action = app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-            assert_eq!(action, Action::Select("kitchen".into()));
-            app
-        };
-        let mut app = start();
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(text.contains("Queued 2"), "{text}");
-        assert!(!text.contains("Loading queue"), "{text}");
-        if layout == Layout::Panes {
-            assert!(
-                text.contains("Office | Shuffle: On | Repeat: All"),
-                "{text}"
-            );
-            app.now_playing = true;
-            let text = screen(&mut app, 140, 40).join("\n");
-            let player = text.lines().find(|row| row.contains("Player  "));
-            assert!(player.is_some_and(|row| row.contains("Office")), "{text}");
-        }
-        // Nothing but the drawing may use it: the keys are for the new player.
-        assert_eq!(app.selected_id.as_deref(), Some("kitchen"));
-        assert!(app.queue.is_empty() && app.queue_id.is_empty());
-
-        // An answer about the player before is not what it waits for.
-        apply(&mut app, Update::Queue("office".into(), Err("gone".into())));
-        assert!(app.leaving.is_some());
-        let queue = Queue {
-            id: "kitchen-queue".into(),
-            current_title: "Another song".into(),
+        app.players.push(PlayerView {
+            id: "kitchen".into(),
+            name: "Kitchen".into(),
+            available: true,
             ..Default::default()
-        };
-        apply(&mut app, Update::Queue("kitchen".into(), Ok(queue)));
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(text.contains("Another song"), "{text}");
-        assert!(!text.contains("Queued 2"), "{text}");
+        });
+        app.focus = Focus::Players;
+        app.player_cursor = 1;
+        let action = app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(action, Action::Select("kitchen".into()));
+        app
+    };
+    let mut app = start();
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(text.contains("Queued 2"), "{text}");
+    assert!(!text.contains("Loading queue"), "{text}");
+    assert!(
+        text.contains("Office | Shuffle: On | Repeat: All"),
+        "{text}"
+    );
+    app.now_playing = true;
+    let text = screen(&mut app, 140, 40).join("\n");
+    let player = text.lines().find(|row| row.contains("Player  "));
+    assert!(player.is_some_and(|row| row.contains("Office")), "{text}");
+    // Nothing but the drawing may use it: the keys are for the new player.
+    assert_eq!(app.selected_id.as_deref(), Some("kitchen"));
+    assert!(app.queue.is_empty() && app.queue_id.is_empty());
 
-        // It does not pass for the new one when that takes long.
-        let mut app = start();
-        assert!(!app.expire_leaving(Instant::now()));
-        assert!(app.expire_leaving(Instant::now() + Duration::from_secs(1)));
-        let text = screen(&mut app, 140, 40).join("\n");
-        assert!(text.contains("Loading queue"), "{text}");
-        assert!(!text.contains("Queued 2"), "{text}");
-    }
+    // An answer about the player before is not what it waits for.
+    apply(&mut app, Update::Queue("office".into(), Err("gone".into())));
+    assert!(app.leaving.is_some());
+    let queue = Queue {
+        id: "kitchen-queue".into(),
+        current_title: "Another song".into(),
+        ..Default::default()
+    };
+    apply(&mut app, Update::Queue("kitchen".into(), Ok(queue)));
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(text.contains("Another song"), "{text}");
+    assert!(!text.contains("Queued 2"), "{text}");
+
+    // It does not pass for the new one when that takes long.
+    let mut app = start();
+    assert!(!app.expire_leaving(Instant::now()));
+    assert!(app.expire_leaving(Instant::now() + Duration::from_secs(1)));
+    let text = screen(&mut app, 140, 40).join("\n");
+    assert!(text.contains("Loading queue"), "{text}");
+    assert!(!text.contains("Queued 2"), "{text}");
 }

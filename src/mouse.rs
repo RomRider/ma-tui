@@ -328,8 +328,7 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
             }
             // The sidebar is for going somewhere, so one click goes there.
             // Elsewhere the first click selects and the next one opens.
-            let go = pane == Pane::Library
-                || (pane == Pane::Players && app.layout == crate::config::Layout::Panes);
+            let go = matches!(pane, Pane::Library | Pane::Players);
             // What plays may replace the queue, so a stray click on the row
             // that happens to be selected must not do it.
             let now = Instant::now();

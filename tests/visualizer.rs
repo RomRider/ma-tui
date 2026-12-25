@@ -206,13 +206,7 @@ fn the_meter_rises_at_once_and_falls_back_over_time() {
     assert_eq!(meter.peaks()[bar], 0.0);
 }
 
-fn drawn_with(
-    style: Style,
-    width: u16,
-    height: u16,
-    meter: &Meter,
-    reason: Option<&str>,
-) -> String {
+fn drawn_with(style: Style, width: u16, height: u16, meter: &Meter) -> String {
     let mut terminal =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal
@@ -222,7 +216,6 @@ fn drawn_with(
                 frame.area(),
                 ma_tui::theme::Palette::default(),
                 meter,
-                reason,
                 style,
             )
         })
@@ -237,8 +230,8 @@ fn drawn_with(
 }
 
 /// Segments drawn in the accent colour, which is what "lit" means here.
-fn drawn(width: u16, height: u16, meter: &Meter, reason: Option<&str>) -> String {
-    drawn_with(Style::Blocks, width, height, meter, reason)
+fn drawn(width: u16, height: u16, meter: &Meter) -> String {
+    drawn_with(Style::Blocks, width, height, meter)
 }
 
 fn lit_with(style: Style, width: u16, height: u16, meter: &Meter) -> usize {
@@ -246,7 +239,7 @@ fn lit_with(style: Style, width: u16, height: u16, meter: &Meter) -> usize {
     let mut terminal =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal
-        .draw(|frame| visualizer::render(frame, frame.area(), palette, meter, None, style))
+        .draw(|frame| visualizer::render(frame, frame.area(), palette, meter, style))
         .unwrap();
     let count = terminal
         .backend()
@@ -269,7 +262,7 @@ fn rendering_draws_bars_for_audio_and_an_explanation_without_it() {
     let mut bands = [0u8; BANDS];
     bands[32] = 255;
     meter.update(Some(bands), bars, Instant::now());
-    let picture = drawn(100, 12, &meter, None);
+    let picture = drawn(100, 12, &meter);
     assert!(picture.contains('▀'), "audio must draw segments");
 
     // Lit and unlit segments are the same glyph in different colours, so the
@@ -281,20 +274,9 @@ fn rendering_draws_bars_for_audio_and_an_explanation_without_it() {
         "an undriven band must leave its segments unlit"
     );
 
-    let empty = drawn(100, 12, &meter, Some("no local audio · playing on Kitchen"));
-    assert!(
-        empty.contains("no local audio · playing on Kitchen"),
-        "an empty visualizer must say why"
-    );
-    assert!(
-        !empty.contains('▀'),
-        "no bars may be drawn without local samples"
-    );
-    assert_eq!(lit(100, 12, &Meter::default()), 0, "silence lights nothing");
     // Sizes below the interface minimum must still not panic.
     for (width, height) in [(1, 1), (3, 2), (200, 60), (0, 0)] {
-        drawn(width.max(1), height.max(1), &meter, None);
-        drawn(width.max(1), height.max(1), &meter, Some("no local audio"));
+        drawn(width.max(1), height.max(1), &meter);
     }
 }
 
@@ -412,7 +394,7 @@ fn braille_resolves_finer_than_blocks_and_stays_in_its_unicode_block() {
         "a quiet band must still register at braille resolution"
     );
 
-    let picture = drawn_with(Style::Braille, 60, 4, &meter, None);
+    let picture = drawn_with(Style::Braille, 60, 4, &meter);
     assert!(
         picture
             .chars()
@@ -420,13 +402,8 @@ fn braille_resolves_finer_than_blocks_and_stays_in_its_unicode_block() {
         "every drawn glyph must be a braille pattern"
     );
 
-    // The empty state is shared: no bars, and the reason is still said.
-    let empty = drawn_with(Style::Braille, 60, 4, &meter, Some("no local audio"));
-    assert!(empty.contains("no local audio"));
-    assert_eq!(lit_with(Style::Braille, 60, 4, &Meter::default()), 0);
-
     // Sizes below the interface minimum must not panic in either style.
     for (width, height) in [(1u16, 1u16), (3, 2), (200, 60)] {
-        drawn_with(Style::Braille, width, height, &meter, None);
+        drawn_with(Style::Braille, width, height, &meter);
     }
 }

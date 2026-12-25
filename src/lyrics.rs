@@ -6,7 +6,6 @@
 //! following playback are the transcript's.
 
 use crate::{
-    config::Layout,
     details::Details,
     transcript::{self, Cue, Transcript, LIMIT, MAX_CUES},
     ui::{Action, App},
@@ -51,12 +50,12 @@ impl Side {
 
 /// Whether the panel is on screen and has the lyrics in it.
 fn beside(app: &App) -> bool {
-    app.side_lyrics && app.now_playing && app.panel_fits && app.layout == Layout::Panes
+    app.side_lyrics && app.now_playing && app.panel_fits
 }
 
 /// Whether the player is to show the line being sung. The panel has it too.
 fn in_player(app: &App) -> bool {
-    app.player_lyrics && app.layout == Layout::Panes && !beside(app)
+    app.player_lyrics && !beside(app)
 }
 
 /// The line being sung and the one after it, for the player. In a break there
@@ -78,7 +77,7 @@ pub(crate) fn in_brief(app: &App) -> [Option<&str>; 2] {
 /// Show or hide the lyrics: in the panel, or over the browser where there is no
 /// room for one.
 pub fn toggle(app: &mut App) -> Action {
-    if app.layout == Layout::Classic || !app.panel_fits {
+    if !app.panel_fits {
         return open_playing(app);
     }
     if beside(app) {

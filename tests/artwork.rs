@@ -157,7 +157,7 @@ fn the_player_shows_the_cover_beside_the_track_it_belongs_to() {
         with_art.contains("Something To Play") && with_art.contains("An Artist"),
         "the track keeps its place beside the cover"
     );
-    assert!(with_art.contains("PLAYING"), "so does the transport row");
+    assert!(with_art.contains("▶ Something"), "and its state");
 
     let (without, coloured) = render(None);
     assert_eq!(coloured, 0, "no cover, no colour");
@@ -309,7 +309,7 @@ fn pixel_renderers_claim_a_region_and_leave_it_blank() {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
         terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
         let area = app.artwork_area.expect("a region for the cover");
-        assert_eq!((area.width, area.height), (22, 10));
+        assert_eq!((area.width, area.height), (9, 4));
         let buffer = terminal.backend().buffer();
         assert!(area
             .positions()

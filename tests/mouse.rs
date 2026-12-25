@@ -1,7 +1,6 @@
 //! Clicks and the wheel, aimed at what the last frame drew. All names invented.
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ma_tui::{
-    config::Layout,
     controls::Command,
     mouse,
     music::{Media, Target},
@@ -9,7 +8,7 @@ use ma_tui::{
 };
 use serde_json::json;
 
-fn app(layout: Layout) -> App {
+fn app() -> App {
     let player = |id: &str| PlayerView {
         id: id.into(),
         name: format!("Speaker {id}"),
@@ -19,7 +18,6 @@ fn app(layout: Layout) -> App {
         ..Default::default()
     };
     App {
-        layout,
         connected: true,
         focus: Focus::Music,
         selected_id: Some("one".into()),
@@ -86,38 +84,34 @@ fn plays(action: Option<Action>, item: &str) -> bool {
 
 #[test]
 fn a_click_selects_and_the_next_one_opens() {
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        assert!(send(&mut app, "Queued 03", CLICK) == Some(Action::None));
-        assert!(app.focus == Focus::Queue);
-        assert_eq!(app.queue_cursor, 3);
-        assert!(plays(send(&mut app, "Queued 03", CLICK), "id3"));
-        // Another row is only selected.
-        assert!(send(&mut app, "Queued 01", CLICK) == Some(Action::None));
-        assert_eq!(app.queue_cursor, 1);
-    }
+    let mut app = app();
+    assert!(send(&mut app, "Queued 03", CLICK) == Some(Action::None));
+    assert!(app.focus == Focus::Queue);
+    assert_eq!(app.queue_cursor, 3);
+    assert!(plays(send(&mut app, "Queued 03", CLICK), "id3"));
+    // Another row is only selected.
+    assert!(send(&mut app, "Queued 01", CLICK) == Some(Action::None));
+    assert_eq!(app.queue_cursor, 1);
 }
 
 /// A list that scrolled to its cursor afresh on every frame would move under
 /// the pointer, so a second click would land on another row.
 #[test]
 fn a_click_in_a_scrolled_list_does_not_move_the_list() {
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        app.focus = Focus::Queue;
-        app.queue_cursor = 40;
-        let before = screen(&mut app);
-        let line = |rows: &[String]| rows.iter().position(|row| row.contains("Queued 39"));
-        send(&mut app, "Queued 39", CLICK);
-        assert_eq!(app.queue_cursor, 39);
-        assert_eq!(line(&screen(&mut app)), line(&before));
-        assert!(plays(send(&mut app, "Queued 39", CLICK), "id39"));
-    }
+    let mut app = app();
+    app.focus = Focus::Queue;
+    app.queue_cursor = 40;
+    let before = screen(&mut app);
+    let line = |rows: &[String]| rows.iter().position(|row| row.contains("Queued 39"));
+    send(&mut app, "Queued 39", CLICK);
+    assert_eq!(app.queue_cursor, 39);
+    assert_eq!(line(&screen(&mut app)), line(&before));
+    assert!(plays(send(&mut app, "Queued 39", CLICK), "id39"));
 }
 
 #[test]
 fn the_wheel_moves_the_list_under_the_pointer_without_taking_the_keys() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     send(&mut app, "Queued 03", MouseEventKind::ScrollDown);
     assert_eq!(app.queue_cursor, 3);
     assert!(app.focus == Focus::Music);
@@ -129,7 +123,7 @@ fn the_wheel_moves_the_list_under_the_pointer_without_taking_the_keys() {
 
 #[test]
 fn one_click_in_the_sidebar_goes_there() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     let opened = send(&mut app, "Recently added", CLICK);
     assert!(
         matches!(opened, Some(Action::Browse { target, .. }) if target == Target::RecentlyAdded)
@@ -147,52 +141,37 @@ fn one_click_in_the_sidebar_goes_there() {
 
 #[test]
 fn the_player_seeks_pauses_and_changes_volume() {
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        let rows = screen(&mut app);
-        let volume = send(&mut app, "Now this", MouseEventKind::ScrollUp);
-        assert!(matches!(
-            volume,
-            Some(Action::Command(Command::Player {
-                name: "volume_up",
-                ..
-            }))
-        ));
-        let label = if layout == Layout::Panes {
-            "▶ Now this"
-        } else {
-            "▶ PLAYING"
-        };
-        assert!(send(&mut app, label, CLICK) == Some(Action::Toggle));
+    let mut app = app();
+    let rows = screen(&mut app);
+    let volume = send(&mut app, "Now this", MouseEventKind::ScrollUp);
+    assert!(matches!(
+        volume,
+        Some(Action::Command(Command::Player {
+            name: "volume_up",
+            ..
+        }))
+    ));
+    assert!(send(&mut app, "▶ Now this", CLICK) == Some(Action::Toggle));
 
-        // The middle of the bar is the middle of the track.
-        let (row, start, width) = if layout == Layout::Panes {
-            let row = rows.iter().position(|row| row.contains("(-")).unwrap();
-            let bar = |c: &char| matches!(c, '⣿' | '⣉');
-            let start = rows[row].chars().position(|c| bar(&c)).unwrap();
-            (row, start, rows[row].chars().filter(bar).count())
-        } else {
-            let row = rows
-                .iter()
-                .position(|row| row.contains("▶ PLAYING"))
-                .unwrap();
-            (row, 12, 120 - 24)
-        };
-        let middle = (start + width / 2) as u16;
-        let Some(Action::Seek(position)) = at(&mut app, middle, row as u16, CLICK) else {
-            panic!("a click on the bar seeks");
-        };
-        assert!((position - 100.0).abs() < 2.0, "{position}");
+    // The middle of the bar is the middle of the track.
+    let row = rows.iter().position(|row| row.contains("(-")).unwrap();
+    let bar = |c: &char| matches!(c, '⣿' | '⣉');
+    let start = rows[row].chars().position(|c| bar(&c)).unwrap();
+    let width = rows[row].chars().filter(bar).count();
+    let middle = (start + width / 2) as u16;
+    let Some(Action::Seek(position)) = at(&mut app, middle, row as u16, CLICK) else {
+        panic!("a click on the bar seeks");
+    };
+    assert!((position - 100.0).abs() < 2.0, "{position}");
 
-        app.players[0].available = false;
-        screen(&mut app);
-        assert!(at(&mut app, middle, row as u16, CLICK).is_none());
-    }
+    app.players[0].available = false;
+    screen(&mut app);
+    assert!(at(&mut app, middle, row as u16, CLICK).is_none());
 }
 
 #[test]
 fn the_labels_of_the_play_bar_are_buttons() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     for (label, command) in [("Shuffle: Off", "shuffle"), ("Repeat: Off", "repeat")] {
         let action = send(&mut app, label, CLICK);
         assert!(
@@ -205,7 +184,7 @@ fn the_labels_of_the_play_bar_are_buttons() {
 
 #[test]
 fn a_menu_takes_the_click_and_one_outside_only_closes_it() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     app.menu = Some(ma_tui::controls::Menu::new(&app));
     // Typed text is safe from the wheel, and the volume from a stray turn.
     assert!(send(&mut app, "Now this", MouseEventKind::ScrollUp).is_none());
@@ -233,7 +212,7 @@ fn a_menu_takes_the_click_and_one_outside_only_closes_it() {
 
 #[test]
 fn a_right_click_opens_the_playback_menu_of_that_item() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     send(&mut app, "Recently added", CLICK);
     let items = (0..5)
         .map(|index| {
@@ -255,7 +234,7 @@ fn a_right_click_opens_the_playback_menu_of_that_item() {
 
 #[test]
 fn clicking_the_search_field_starts_a_search_and_never_clears_one() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     send(&mut app, "Type /", CLICK);
     assert!(app.editing);
     app.query = "abba".into();
@@ -267,7 +246,7 @@ fn clicking_the_search_field_starts_a_search_and_never_clears_one() {
 
 #[test]
 fn back_leaves_one_level_at_a_time() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     send(&mut app, "Recently added", CLICK);
     let _ = app.music.navigate(Target::InProgress, "Deeper".into());
     app.focus = Focus::Players;
@@ -301,7 +280,7 @@ fn back_leaves_one_level_at_a_time() {
 
 #[test]
 fn the_queue_box_shows_the_queue_and_returns() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     send(&mut app, "Recently added", CLICK);
     for content in [Focus::Music, Focus::Search] {
         app.focus = content;
@@ -317,7 +296,7 @@ fn the_queue_box_shows_the_queue_and_returns() {
 
 #[test]
 fn the_player_has_buttons_that_leave_room_for_a_message() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     app.status = "Connected".into();
     app.artist = "Some artist".into();
     app.queue_details = json!({"current_item": {"media_item": {
@@ -377,7 +356,7 @@ fn found(app: &mut App) {
 #[test]
 fn each_kind_of_result_has_a_panel() {
     use crossterm::event::{KeyCode, KeyEvent};
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     found(&mut app);
     let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
     let rows = screen(&mut app);
@@ -418,7 +397,7 @@ fn each_kind_of_result_has_a_panel() {
 #[test]
 fn a_small_window_shows_one_panel_of_results() {
     use crossterm::event::{KeyCode, KeyEvent};
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     found(&mut app);
     let draw = |app: &mut App| {
         let mut terminal =
@@ -438,7 +417,7 @@ fn a_small_window_shows_one_panel_of_results() {
 fn a_double_click_and_enter_do_what_is_configured() {
     use crossterm::event::{KeyCode, KeyEvent};
     use ma_tui::config::TrackAction;
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     let track = |index: usize| {
         Media::parse(
             &json!({"name": format!("Song {index}"), "item_id": index.to_string(),
@@ -498,82 +477,73 @@ fn a_double_click_and_enter_do_what_is_configured() {
 #[test]
 fn a_right_click_opens_the_menu_whatever_a_double_click_does() {
     use ma_tui::config::TrackAction;
-    for (layout, rows) in [
-        (Layout::Classic, &["[track] 01"][..]),
-        (Layout::Panes, &["track 01", "album 01", "artist 01"][..]),
-    ] {
-        for configured in [TrackAction::Menu, TrackAction::PlayFromHere] {
-            let mut app = app(layout);
-            app.track_action = configured;
-            found(&mut app);
-            for row in rows {
-                assert!(send(&mut app, row, RIGHT) == Some(Action::None));
-                assert!(app.menu.take().is_some(), "{row}");
-            }
+    for configured in [TrackAction::Menu, TrackAction::PlayFromHere] {
+        let mut app = app();
+        app.track_action = configured;
+        found(&mut app);
+        for row in ["track 01", "album 01", "artist 01"] {
+            assert!(send(&mut app, row, RIGHT) == Some(Action::None));
+            assert!(app.menu.take().is_some(), "{row}");
         }
     }
 }
 
 #[test]
 fn a_right_click_in_the_queue_opens_that_items_menu() {
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        if layout == Layout::Panes {
-            app.focus = Focus::Queue;
-            app.content = Focus::Queue;
-        }
-        for (index, item) in app.queue.iter_mut().enumerate() {
-            item.media = Some(Media::parse(
-                &json!({"name": item.title, "item_id": index.to_string(), "provider": "library",
+    let mut app = app();
+    app.focus = Focus::Queue;
+    app.content = Focus::Queue;
+    for (index, item) in app.queue.iter_mut().enumerate() {
+        item.media = Some(Media::parse(
+            &json!({"name": item.title, "item_id": index.to_string(), "provider": "library",
                     "uri": format!("library://track/{index}")}),
-                "track",
-            ));
-        }
-        let labels = |app: &App| -> Vec<String> {
-            let menu = app.menu.as_ref().unwrap();
-            menu.entries.iter().map(|e| e.label.clone()).collect()
-        };
-        assert!(send(&mut app, "Queued 02", RIGHT) == Some(Action::None));
-        assert_eq!(app.queue_cursor, 2);
-        assert_eq!(
-            labels(&app),
-            [
-                "Play now",
-                "Move up",
-                "Move down",
-                "Remove from queue",
-                "Start radio (replace queue)",
-                "Add to favourites",
-                "Add to playlist…",
-                "Lyrics",
-            ]
-        );
-        let command = |name, args| {
-            Some(Action::Command(Command::Queue {
-                id: "queue".into(),
-                name,
-                args,
-            }))
-        };
-        assert!(
-            send(&mut app, "Remove from queue", CLICK)
-                == command("delete_item", json!({"item_id_or_index": "id2"}))
-        );
-        assert!(app.menu.is_none());
-        send(&mut app, "Queued 02", RIGHT);
-        assert!(
-            send(&mut app, "Move down", CLICK)
-                == command("move_item", json!({"queue_item_id": "id2", "pos_shift": 1}))
-        );
-        // The first item cannot go up.
-        send(&mut app, "Queued 00", RIGHT);
-        assert!(!labels(&app).contains(&"Move up".into()));
-        app.menu = None;
-        // Without a speaker only the library and reading entries are left.
-        app.players.clear();
-        send(&mut app, "Queued 00", RIGHT);
-        assert_eq!(labels(&app)[0], "Add to favourites");
+            "track",
+        ));
     }
+    let labels = |app: &App| -> Vec<String> {
+        let menu = app.menu.as_ref().unwrap();
+        menu.entries.iter().map(|e| e.label.clone()).collect()
+    };
+    assert!(send(&mut app, "Queued 02", RIGHT) == Some(Action::None));
+    assert_eq!(app.queue_cursor, 2);
+    assert_eq!(
+        labels(&app),
+        [
+            "Play now",
+            "Move up",
+            "Move down",
+            "Remove from queue",
+            "Start radio (replace queue)",
+            "Add to favourites",
+            "Add to playlist…",
+            "Lyrics",
+        ]
+    );
+    let command = |name, args| {
+        Some(Action::Command(Command::Queue {
+            id: "queue".into(),
+            name,
+            args,
+        }))
+    };
+    assert!(
+        send(&mut app, "Remove from queue", CLICK)
+            == command("delete_item", json!({"item_id_or_index": "id2"}))
+    );
+    assert!(app.menu.is_none());
+    send(&mut app, "Queued 02", RIGHT);
+    assert!(
+        send(&mut app, "Move down", CLICK)
+            == command("move_item", json!({"queue_item_id": "id2", "pos_shift": 1}))
+    );
+    // The first item cannot go up.
+    send(&mut app, "Queued 00", RIGHT);
+    assert!(!labels(&app).contains(&"Move up".into()));
+    app.menu = None;
+    // Without a speaker only the library and reading entries are left.
+    app.players.clear();
+    send(&mut app, "Queued 00", RIGHT);
+    assert_eq!(labels(&app)[0], "Add to favourites");
 }
 
 #[test]
@@ -600,69 +570,67 @@ fn a_track_leads_to_its_album_and_artists_from_every_menu() {
         "Go to artist: First",
         "Go to artist: Second",
     ];
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        app.queue_details = json!({"current_item": {"media_item": details}});
-        app.queue[2].media = Some(Media::parse(&details, "track"));
-        app.focus = Focus::Queue;
+    let mut app = app();
+    app.queue_details = json!({"current_item": {"media_item": details}});
+    app.queue[2].media = Some(Media::parse(&details, "track"));
+    app.focus = Focus::Queue;
 
-        // From the queue, onto a page that knows what to play from.
-        send(&mut app, "Queued 02", RIGHT);
-        assert_eq!(links(&app), all);
-        let action = send(&mut app, "Go to album: The Album", CLICK);
-        let album = Target::Album {
-            id: "7".into(),
-            provider: "library".into(),
-        };
-        assert!(
-            matches!(action, Some(Action::Browse { target, .. }) if target == album),
-            "the album opens"
-        );
-        assert!(app.menu.is_none() && app.focus == Focus::Music && app.content == Focus::Music);
-        assert_eq!(app.music.page.title, "The Album");
-        assert_eq!(app.music.page.uri, "library://album/7");
+    // From the queue, onto a page that knows what to play from.
+    send(&mut app, "Queued 02", RIGHT);
+    assert_eq!(links(&app), all);
+    let action = send(&mut app, "Go to album: The Album", CLICK);
+    let album = Target::Album {
+        id: "7".into(),
+        provider: "library".into(),
+    };
+    assert!(
+        matches!(action, Some(Action::Browse { target, .. }) if target == album),
+        "the album opens"
+    );
+    assert!(app.menu.is_none() && app.focus == Focus::Music && app.content == Focus::Music);
+    assert_eq!(app.music.page.title, "The Album");
+    assert_eq!(app.music.page.uri, "library://album/7");
 
-        // There, its tracks do not lead to where one already is.
-        let generation = app.music.generation;
-        let items = vec![Media::parse(&details, "track")];
-        app.music.apply(generation, Ok((items, None)));
-        app.key(KeyEvent::new(KeyCode::Char('P'), KeyModifiers::NONE));
-        assert_eq!(links(&app), all[1..]);
-        app.menu = None;
+    // There, its tracks do not lead to where one already is.
+    let generation = app.music.generation;
+    let items = vec![Media::parse(&details, "track")];
+    app.music.apply(generation, Ok((items, None)));
+    app.key(KeyEvent::new(KeyCode::Char('P'), KeyModifiers::NONE));
+    assert_eq!(links(&app), all[1..]);
+    app.menu = None;
 
-        // The player and its controls lead there without a speaker, too.
-        app.focus = Focus::Queue;
-        send(&mut app, "Now this", RIGHT);
-        assert_eq!(links(&app), all);
-        app.selected_id = None;
-        let action = send(&mut app, "Go to artist: Second", CLICK);
-        assert!(matches!(
-            action,
-            Some(Action::Browse {
-                target: Target::Artist { .. },
-                ..
-            })
-        ));
-        app.selected_id = Some(app.players[0].id.clone());
-        app.focus = Focus::Queue;
-        app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
-        assert_eq!(links(&app), all);
-        app.menu = None;
+    // The player and its controls lead there without a speaker, too.
+    app.focus = Focus::Queue;
+    send(&mut app, "Now this", RIGHT);
+    assert_eq!(links(&app), all);
+    app.selected_id = None;
+    let action = send(&mut app, "Go to artist: Second", CLICK);
+    assert!(matches!(
+        action,
+        Some(Action::Browse {
+            target: Target::Artist { .. },
+            ..
+        })
+    ));
+    app.selected_id = Some(app.players[0].id.clone());
+    app.focus = Focus::Queue;
+    app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
+    assert_eq!(links(&app), all);
+    app.menu = None;
 
-        // Going back leads through the pages.
-        app.music.back();
-        assert_eq!(app.music.page.title, "The Album");
+    // Going back leads through the pages.
+    app.music.back();
+    assert_eq!(app.music.page.title, "The Album");
 
-        // Nothing playing, nothing to show.
-        app.queue_details = json!({});
-        send(&mut app, "Now this", RIGHT);
-        assert!(app.menu.is_none());
-    }
+    // Nothing playing, nothing to show.
+    app.queue_details = json!({});
+    send(&mut app, "Now this", RIGHT);
+    assert!(app.menu.is_none());
 }
 
 #[test]
 fn the_filter_label_starts_and_clears_a_filter_and_clicks_hit_what_is_shown() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     app.focus = Focus::Queue;
     send(&mut app, "t Filter", CLICK);
     assert!(app.narrowing);
@@ -712,49 +680,47 @@ fn q_asks_first_where_that_is_configured() {
     use crossterm::event::{KeyCode, KeyEvent};
     let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
     let q = KeyCode::Char('q');
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        assert!(press(&mut app, q) == Action::Quit);
-        app.confirm_quit = true;
-        // It must be possible to leave without a server.
-        app.connected = false;
-        for (answer, quits) in [
-            (KeyCode::Char('y'), true),
-            (KeyCode::Enter, true),
-            (KeyCode::Char('n'), false),
-            (KeyCode::Esc, false),
-            (q, false),
-        ] {
-            app.menu = None;
-            assert!(press(&mut app, q) == Action::None && app.menu.is_some());
-            assert!(screen(&mut app).concat().contains("Quit (y)"));
-            assert!((press(&mut app, answer) == Action::Quit) == quits);
-            assert!(quits || app.menu.is_none());
-        }
-        press(&mut app, q);
-        assert!(send(&mut app, "Stay (n)", CLICK) == Some(Action::None) && app.menu.is_none());
-        press(&mut app, q);
-        assert!(send(&mut app, "Quit (y)", CLICK) == Some(Action::Quit));
+    let mut app = app();
+    assert!(press(&mut app, q) == Action::Quit);
+    app.confirm_quit = true;
+    // It must be possible to leave without a server.
+    app.connected = false;
+    for (answer, quits) in [
+        (KeyCode::Char('y'), true),
+        (KeyCode::Enter, true),
+        (KeyCode::Char('n'), false),
+        (KeyCode::Esc, false),
+        (q, false),
+    ] {
         app.menu = None;
-
-        // Only music that plays here ends with it.
-        let warns = |app: &mut App| {
-            press(app, q);
-            let label = app.menu.take().unwrap().entries[0].label.clone();
-            label.contains("stops the music")
-        };
-        app.players[0].state = "playing".into();
-        assert!(!warns(&mut app));
-        app.local_endpoint = Some(app.players[0].id.clone());
-        assert!(warns(&mut app));
-        app.players[0].state = "paused".into();
-        assert!(!warns(&mut app));
-
-        // Ctrl-C does not ask, also while the question is there.
-        press(&mut app, q);
-        let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        assert!(app.key(ctrl_c) == Action::Quit);
+        assert!(press(&mut app, q) == Action::None && app.menu.is_some());
+        assert!(screen(&mut app).concat().contains("Quit (y)"));
+        assert!((press(&mut app, answer) == Action::Quit) == quits);
+        assert!(quits || app.menu.is_none());
     }
+    press(&mut app, q);
+    assert!(send(&mut app, "Stay (n)", CLICK) == Some(Action::None) && app.menu.is_none());
+    press(&mut app, q);
+    assert!(send(&mut app, "Quit (y)", CLICK) == Some(Action::Quit));
+    app.menu = None;
+
+    // Only music that plays here ends with it.
+    let warns = |app: &mut App| {
+        press(app, q);
+        let label = app.menu.take().unwrap().entries[0].label.clone();
+        label.contains("stops the music")
+    };
+    app.players[0].state = "playing".into();
+    assert!(!warns(&mut app));
+    app.local_endpoint = Some(app.players[0].id.clone());
+    assert!(warns(&mut app));
+    app.players[0].state = "paused".into();
+    assert!(!warns(&mut app));
+
+    // Ctrl-C does not ask, also while the question is there.
+    press(&mut app, q);
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    assert!(app.key(ctrl_c) == Action::Quit);
 }
 
 #[test]
@@ -763,68 +729,64 @@ fn help_lists_the_keys_without_a_server_and_leads_to_the_controls() {
     let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
     let title = |app: &App| app.menu.as_ref().map(|menu| menu.title.clone());
     let (help, controls) = (KeyCode::Char('?'), KeyCode::Char('M'));
-    for layout in [Layout::Classic, Layout::Panes] {
-        let mut app = app(layout);
-        app.connected = false;
-        let before = app.status.clone();
-        for open in [help, KeyCode::F(1)] {
-            press(&mut app, open);
-            assert_eq!(title(&app).as_deref(), Some("Keys"));
-            assert!(screen(&mut app).concat().contains("Play or pause"));
-            press(&mut app, open);
-            assert!(app.menu.is_none(), "the same key closes it");
-        }
-        // Filtering finds a key by what it does; Enter on it only closes.
-        press(&mut app, help);
-        for c in "/lyrics".chars() {
-            press(&mut app, KeyCode::Char(c));
-        }
-        assert_eq!(app.menu.as_ref().unwrap().visible().len(), 1);
-        assert!(press(&mut app, KeyCode::Enter) == Action::None && app.menu.is_none());
-        assert_eq!(app.status, before);
-
-        press(&mut app, help);
-        press(&mut app, KeyCode::Enter);
-        let from_help = title(&app);
-        assert!(from_help.is_some() && from_help.as_deref() != Some("Keys"));
-        press(&mut app, controls);
-        assert!(app.menu.is_none());
-        press(&mut app, controls);
-        assert_eq!(title(&app), from_help);
-        // It is a letter like any other once something is being typed.
-        press(&mut app, KeyCode::Char('/'));
-        press(&mut app, controls);
-        assert_eq!(app.menu.as_ref().unwrap().filter, "M");
-        app.menu = None;
-        press(&mut app, KeyCode::Char('/'));
-        press(&mut app, controls);
-        assert!(app.menu.is_none() && app.query == "M");
+    let mut app = app();
+    app.connected = false;
+    let before = app.status.clone();
+    for open in [help, KeyCode::F(1)] {
+        press(&mut app, open);
+        assert_eq!(title(&app).as_deref(), Some("Keys"));
+        assert!(screen(&mut app).concat().contains("Play or pause"));
+        press(&mut app, open);
+        assert!(app.menu.is_none(), "the same key closes it");
     }
+    // Filtering finds a key by what it does; Enter on it only closes.
+    press(&mut app, help);
+    for c in "/lyrics".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    assert_eq!(app.menu.as_ref().unwrap().visible().len(), 1);
+    assert!(press(&mut app, KeyCode::Enter) == Action::None && app.menu.is_none());
+    assert_eq!(app.status, before);
+
+    press(&mut app, help);
+    press(&mut app, KeyCode::Enter);
+    let from_help = title(&app);
+    assert!(from_help.is_some() && from_help.as_deref() != Some("Keys"));
+    press(&mut app, controls);
+    assert!(app.menu.is_none());
+    press(&mut app, controls);
+    assert_eq!(title(&app), from_help);
+    // It is a letter like any other once something is being typed.
+    press(&mut app, KeyCode::Char('/'));
+    press(&mut app, controls);
+    assert_eq!(app.menu.as_ref().unwrap().filter, "M");
+    app.menu = None;
+    press(&mut app, KeyCode::Char('/'));
+    press(&mut app, controls);
+    assert!(app.menu.is_none() && app.query == "M");
 }
 
 #[test]
 fn d_goes_to_the_players_and_escape_returns() {
     use crossterm::event::{KeyCode, KeyEvent};
     let press = |app: &mut App, code| app.key(KeyEvent::new(code, KeyModifiers::NONE));
-    for layout in [Layout::Classic, Layout::Panes] {
-        for from in [Focus::Music, Focus::Search, Focus::Queue] {
-            let mut app = app(layout);
-            app.focus = from;
-            if from != Focus::Queue {
-                app.content = from;
-            }
-            let content = app.content;
-            press(&mut app, KeyCode::Char('d'));
-            assert!(app.focus == Focus::Players && app.content == content);
-            press(&mut app, KeyCode::Esc);
-            // The queue is still what is on screen, if it was.
-            assert!(app.focus == from);
-            // Enter selects the highlighted speaker.
-            press(&mut app, KeyCode::Char('d'));
-            press(&mut app, KeyCode::End);
-            let last = app.players.last().unwrap().id.clone();
-            assert!(press(&mut app, KeyCode::Enter) == Action::Select(last));
+    for from in [Focus::Music, Focus::Search, Focus::Queue] {
+        let mut app = app();
+        app.focus = from;
+        if from != Focus::Queue {
+            app.content = from;
         }
+        let content = app.content;
+        press(&mut app, KeyCode::Char('d'));
+        assert!(app.focus == Focus::Players && app.content == content);
+        press(&mut app, KeyCode::Esc);
+        // The queue is still what is on screen, if it was.
+        assert!(app.focus == from);
+        // Enter selects the highlighted speaker.
+        press(&mut app, KeyCode::Char('d'));
+        press(&mut app, KeyCode::End);
+        let last = app.players.last().unwrap().id.clone();
+        assert!(press(&mut app, KeyCode::Enter) == Action::Select(last));
     }
 }
 
@@ -844,46 +806,42 @@ fn back_from_a_search_result_leads_to_the_results() {
         }
     };
     let results = |app: &App| app.focus == Focus::Search && app.content == Focus::Search;
-    for layout in [Layout::Panes, Layout::Classic] {
-        let mut app = app(layout);
-        // Something else was open before the search.
-        let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
-        app.results = vec![artist(1), artist(2)];
-        (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 1);
-        let opened = press(&mut app, KeyCode::Enter);
-        assert!(matches!(opened, Action::Browse { .. }) && app.focus == Focus::Music);
-        // One page deeper, back is still that page first.
-        let _ = app.music.navigate(Target::InProgress, "Deeper".into());
-        press(&mut app, KeyCode::Esc);
-        assert!(app.focus == Focus::Music && app.music.page.title == "Found 2");
-        press(&mut app, KeyCode::Esc);
-        assert!(results(&app) && app.search_cursor == 1);
+    let mut app = app();
+    // Something else was open before the search.
+    let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
+    app.results = vec![artist(1), artist(2)];
+    (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 1);
+    let opened = press(&mut app, KeyCode::Enter);
+    assert!(matches!(opened, Action::Browse { .. }) && app.focus == Focus::Music);
+    // One page deeper, back is still that page first.
+    let _ = app.music.navigate(Target::InProgress, "Deeper".into());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.title == "Found 2");
+    press(&mut app, KeyCode::Esc);
+    assert!(results(&app) && app.search_cursor == 1);
 
-        // Leaving the results without going back does not pile pages up.
-        press(&mut app, KeyCode::Enter);
-        (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 0);
-        press(&mut app, KeyCode::Enter);
-        assert!(app.music.page.title == "Found 1");
-        press(&mut app, KeyCode::Backspace);
-        assert!(results(&app));
-        press(&mut app, KeyCode::Esc);
-        assert!(app.focus == Focus::Music && app.music.page.target == Target::RecentlyAdded);
-        press(&mut app, KeyCode::Esc);
-        assert!(app.focus == Focus::Music && app.music.page.target == Target::Home);
+    // Leaving the results without going back does not pile pages up.
+    press(&mut app, KeyCode::Enter);
+    (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 0);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.music.page.title == "Found 1");
+    press(&mut app, KeyCode::Backspace);
+    assert!(results(&app));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.target == Target::RecentlyAdded);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.target == Target::Home);
 
-        // Nor does the mouse lead elsewhere.
-        if layout == Layout::Panes {
-            (app.focus, app.content) = (Focus::Search, Focus::Search);
-            press(&mut app, KeyCode::Enter);
-            send(&mut app, "‹ Back", CLICK);
-            assert!(results(&app));
-        }
-    }
+    // Nor does the mouse lead elsewhere.
+    (app.focus, app.content) = (Focus::Search, Focus::Search);
+    press(&mut app, KeyCode::Enter);
+    send(&mut app, "‹ Back", CLICK);
+    assert!(results(&app));
 }
 
 #[test]
 fn choosing_a_player_leaves_the_rest_of_the_screen_alone() {
-    let mut app = app(Layout::Panes);
+    let mut app = app();
     let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
     app.results = vec![TrackView {
         title: "Found".into(),

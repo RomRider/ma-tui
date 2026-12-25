@@ -130,6 +130,7 @@ fn favorite_keys_work_without_a_speaker_or_selected_player() {
         ui::Action::None
     );
     assert!(app.menu.is_none(), "Ctrl-F never opens a favourite menu");
+    app.key(key(KeyCode::Esc));
 
     app.connected = true;
     app.focus = ui::Focus::Queue;
@@ -410,14 +411,14 @@ fn search_folder_and_collection_queue_choices_preserve_target_and_uri() {
         app.focus == ui::Focus::Search,
         "folder choices do not navigate"
     );
-    app.key(search_key(KeyCode::Down));
+    app.search_cursor += 1;
     assert_search_queue_menu(
         &mut app,
         KeyCode::Char('a'),
         ui::Action::Play("provider://album/one".into()),
         ui::Action::Enqueue("provider://album/one".into()),
     );
-    app.key(search_key(KeyCode::Down));
+    app.search_cursor += 1;
     assert_search_queue_menu(
         &mut app,
         KeyCode::Char('a'),
@@ -487,7 +488,7 @@ fn selected_search_rows_and_shortcuts_are_visible_after_moving_the_cursor() {
     ];
     app.key(search_key(KeyCode::Char('x')));
     app.key(search_key(KeyCode::Down));
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 45)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
     let rows = terminal
         .backend()
@@ -555,8 +556,6 @@ fn renders_disconnected_and_small_terminal_without_panicking() {
             .map(|c| c.symbol())
             .collect();
         if width >= 50 {
-            assert!(text.contains("MA-TUI"));
-            assert!(text.contains(&format!("v{}", env!("CARGO_PKG_VERSION"))));
             assert!(text.contains("Disconnected"));
             assert!(text.contains("No player selected"));
         }
@@ -590,7 +589,7 @@ fn music_filter_and_library_title_show_navigation_state() {
     app.music.filtering = true;
     app.music.filter_input = "new filter".into();
 
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(220, 32)).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(220, 45)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
     let text: String = terminal
         .backend()
@@ -599,10 +598,9 @@ fn music_filter_and_library_title_show_navigation_state() {
         .iter()
         .map(|cell| cell.symbol())
         .collect();
-    assert!(text.contains("sort: recently added"));
+    assert!(text.contains("recently added"));
     assert!(text.contains("filter \"ambient\""));
-    assert!(text.contains("[ prev"));
-    assert!(text.contains("] next"));
+    assert!(text.contains("page 2"));
     assert!(text.contains("Filter: new filter"));
 
     app.music.filtering = false;
@@ -626,39 +624,6 @@ fn music_filter_and_library_title_show_navigation_state() {
     ] {
         assert!(text.contains(label), "{label} must be visible in full");
     }
-}
-
-#[test]
-fn the_player_spectrum_explains_a_silent_endpoint() {
-    let mut app = ui::App {
-        spectrum: Some(ma_tui::visualizer::Analyzer::new()),
-        connected: true,
-        selected_id: Some("kitchen".into()),
-        local_endpoint: Some("ma-tui-endpoint".into()),
-        players: vec![ui::PlayerView {
-            id: "kitchen".into(),
-            name: "Kitchen".into(),
-            available: true,
-            state: "playing".into(),
-            ..Default::default()
-        }],
-        title: "Something".into(),
-        ..Default::default()
-    };
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-    let text: String = terminal
-        .backend()
-        .buffer()
-        .content
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect();
-    assert!(
-        text.contains("no local audio · playing on Kitchen"),
-        "a remote speaker must be named as the reason"
-    );
-    assert!(!text.contains('▀'), "no bars without local samples");
 }
 
 /// Shuffle and repeat are one key each, and only where the server reports them.
@@ -760,7 +725,7 @@ fn queue_clear_requires_the_focused_active_queue_and_available_speaker() {
     assert!(text.contains("? help"));
 }
 
-/// The queue stays on screen while browsing, and the header carries state.
+/// The queue stays on screen while browsing, and the player says its state.
 #[test]
 fn the_queue_and_browser_are_visible_together_with_playback_state() {
     let mut app = ui::App {
@@ -784,50 +749,36 @@ fn the_queue_and_browser_are_visible_together_with_playback_state() {
         title: "Now playing this".into(),
         ..Default::default()
     };
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-    let text: String = terminal
-        .backend()
-        .buffer()
-        .content
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect();
+    let _ = app
+        .music
+        .navigate(ma_tui::music::Target::RecentlyAdded, "Recent".into());
+    let text = |app: &mut ui::App| -> String {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 40)).unwrap();
+        terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+        let cells = &terminal.backend().buffer().content;
+        cells.iter().map(|cell| cell.symbol()).collect()
+    };
+    let shown = text(&mut app);
     for expected in [
-        // Pane headings are labels now, not boxes.
-        "PLAYERS",
-        "QUEUE · 1 ITEM",
+        "Players",
+        "Library",
+        "Queue",
         "Queued track",
-        "MUSIC",
-        "Now playing this",
-        // The player names where it is playing and how the queue is ordered.
-        "NOW PLAYING · KITCHEN",
-        "SHUFFLE ON",
-        "REPEAT ONE",
-        // Nothing here is clickable, so the transport row says the state
-        // rather than drawing buttons that cannot be pressed.
-        "PLAYING",
-        "MUTED",
-        // The queue is a table with a state column.
-        "#   TITLE",
-        "STATE",
+        "‹ Back · Recent",
+        "▶ Now playing this",
+        "Kitchen | Shuffle: On | Repeat: One | Muted",
     ] {
-        assert!(
-            text.contains(expected),
-            "{expected} missing from the screen"
-        );
+        assert!(shown.contains(expected), "{expected} missing from {shown}");
     }
-    // Rules and a column divider separate the panes; nothing is boxed in.
-    assert!(
-        text.contains('│') && text.contains('─'),
-        "the sections are separated by rules"
-    );
-    for corner in ['┌', '┐', '└', '┘'] {
-        assert!(
-            !text.contains(corner),
-            "{corner}: no pane is drawn as a box any more"
-        );
-    }
+    app.players[0].state = "paused".into();
+    app.players[0].details = serde_json::Value::Null;
+    let shown = text(&mut app);
+    assert!(shown.contains("⏸ Now playing this") && shown.contains("Volume: 42%"));
+    // Sample data must not pass for the real thing.
+    assert!(!shown.contains("OFFLINE DEMO"));
+    app.demo = true;
+    assert!(text(&mut app).contains("OFFLINE DEMO | Kitchen"));
 }
 
 /// The current queue item is named as playing; the others show their length.
@@ -869,13 +820,13 @@ fn the_queue_table_marks_what_is_playing() {
         .iter()
         .map(|cell| cell.symbol())
         .collect();
-    assert!(text.contains("PLAYING"), "the current item says so");
+    assert!(text.contains('▶'), "the current item says so");
     assert!(
         text.contains("1:30"),
         "an item that is not playing shows its length instead"
     );
     assert!(
-        text.contains("01") && text.contains("02"),
+        text.contains(" 1 ") && text.contains("▶"),
         "rows are numbered"
     );
 }
@@ -964,99 +915,11 @@ fn position_runs_between_snapshots_and_every_snapshot_replaces_it() {
     assert_eq!(idle.elapsed, 5.0);
 }
 
-/// The spectrum is part of the player rather than a mode, but only where this
-/// run has local audio to analyse and the terminal can spare the rows.
+/// The pane in use is findable at a glance by the colour of its title.
 #[test]
-fn the_player_carries_the_spectrum_when_there_is_room_for_it() {
-    let render = |spectrum: bool, width: u16, height: u16| {
-        let mut app = ui::App {
-            spectrum: spectrum.then(ma_tui::visualizer::Analyzer::new),
-            connected: true,
-            selected_id: Some("kitchen".into()),
-            players: vec![ui::PlayerView {
-                id: "kitchen".into(),
-                name: "Kitchen".into(),
-                available: true,
-                state: "playing".into(),
-                ..Default::default()
-            }],
-            title: "Something".into(),
-            ..Default::default()
-        };
-        let mut terminal =
-            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
-        terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-        terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(|cell| cell.symbol())
-            .collect::<String>()
-    };
-
-    // With local audio and room, the strip is there and says why it is empty
-    // rather than animating something it does not have.
-    let tall = render(true, 110, 30);
-    assert!(
-        tall.contains("no local audio"),
-        "the strip is drawn, and is honest about having no signal"
-    );
-    assert!(tall.contains("NOW PLAYING"), "the player is still intact");
-
-    // Too short to spare the rows: the lists matter more than the strip.
-    assert!(
-        !render(true, 110, 22).contains("no local audio"),
-        "a short terminal keeps its lists instead"
-    );
-    // No local audio this run: there is nothing it could ever show.
-    assert!(
-        !render(false, 110, 30).contains("no local audio"),
-        "without local audio there is no strip at all"
-    );
-}
-
-/// The transport row is a readout, not a control surface: it names the state
-/// rather than drawing buttons that a keyboard cannot press.
-#[test]
-fn the_transport_row_reads_out_state_and_draws_no_buttons() {
-    let mut app = ui::App {
-        connected: true,
-        selected_id: Some("one".into()),
-        players: vec![ui::PlayerView {
-            id: "one".into(),
-            available: true,
-            state: "paused".into(),
-            volume: Some(80),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-    let text: String = terminal
-        .backend()
-        .buffer()
-        .content
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect();
-    assert!(text.contains("PAUSED"), "the state is said outright");
-    assert!(text.contains("VOL 80"));
-    for button in ['⏮', '⏹', '⏭'] {
-        assert!(
-            !text.contains(button),
-            "{button} is not pressable, so it is not drawn"
-        );
-    }
-}
-
-/// The focused pane is findable at a glance: a cell grid has one type size, so
-/// the heading is filled rather than enlarged.
-#[test]
-fn the_focused_pane_heading_is_filled_and_the_others_are_not() {
+fn the_focused_pane_has_the_accent_colour_and_the_others_do_not() {
     let palette = ma_tui::theme::Palette::default();
-    let heading_style = |focus: ui::Focus, label: &str| {
+    let title = |focus: ui::Focus| {
         let mut app = ui::App {
             connected: true,
             focus,
@@ -1066,48 +929,23 @@ fn the_focused_pane_heading_is_filled_and_the_others_are_not() {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
         terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-        let buffer = terminal.backend().buffer().clone();
-        // Scan by cell, not by byte: a cell's symbol can be several bytes, so
-        // a string index into the rendered text is not a cell index.
-        let cells: Vec<&str> = buffer.content.iter().map(|cell| cell.symbol()).collect();
-        let wanted: Vec<String> = label.chars().map(|c| c.to_string()).collect();
-        let at = (0..cells.len())
-            .find(|start| {
-                wanted
-                    .iter()
-                    .enumerate()
-                    .all(|(offset, want)| cells.get(start + offset) == Some(&want.as_str()))
-            })
-            .expect("heading is on screen");
-        let cell = &buffer.content[at];
-        (cell.bg, cell.modifier)
+        // Cells, not bytes: a symbol can be several bytes.
+        let cells = &terminal.backend().buffer().content;
+        let word: Vec<String> = "Players".chars().map(String::from).collect();
+        let at = cells
+            .windows(word.len())
+            .position(|cells| cells.iter().zip(&word).all(|(c, w)| c.symbol() == w))
+            .expect("the title is on screen");
+        (cells[at].fg, cells[at].modifier)
     };
-
-    let (focused_bg, focused_modifier) = heading_style(ui::Focus::Players, "PLAYERS");
-    assert_eq!(
-        focused_bg, palette.accent,
-        "the focused heading is filled with the accent"
-    );
-    assert!(
-        focused_modifier.contains(ratatui::style::Modifier::BOLD),
-        "and is bold"
-    );
-
-    let (resting_bg, resting_modifier) = heading_style(ui::Focus::Music, "PLAYERS");
-    assert_ne!(
-        resting_bg, palette.accent,
-        "a pane that is not focused is not filled"
-    );
-    assert!(
-        resting_modifier.contains(ratatui::style::Modifier::BOLD),
-        "every heading stays bold, so they read as headings"
-    );
+    let bold = ratatui::style::Modifier::BOLD;
+    assert_eq!(title(ui::Focus::Players), (palette.accent, bold));
+    assert_eq!(title(ui::Focus::Music), (palette.secondary, bold));
 }
 
-/// Without key hints the bottom is one line, which still has to say what went
-/// wrong, and a view with keys of its own still has to name them.
+/// The player has the status, which has to say what went wrong.
 #[test]
-fn the_bottom_is_one_status_line_without_key_hints() {
+fn the_player_has_the_status_and_the_bottom_the_keys() {
     let screen = |app: &mut ui::App, width: u16, height: u16| -> Vec<String> {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
@@ -1126,42 +964,39 @@ fn the_bottom_is_one_status_line_without_key_hints() {
     };
     for (width, height) in [(110, 30), (50, 16)] {
         let rows = screen(&mut app, width, height);
-        let last = rows.last().unwrap();
-        assert!(last.starts_with("Connected ") && last.ends_with("? help"));
-        assert!(rows[rows.len() - 2].starts_with('─'), "nothing above it");
-        assert!(!rows.concat().contains("Local audio"));
+        assert!(rows.last().unwrap().starts_with('╰'), "nothing below it");
+        let text = rows.concat();
+        assert!(text.contains("Connected") && !text.contains("Local audio"));
     }
 
-    // Trouble is shown, and a long status takes the reminder's place.
+    // Trouble is shown, without the format of the file.
     app.audio_status = "Local audio · reconnecting · connection lost".into();
-    let last = screen(&mut app, 110, 30).pop().unwrap();
-    assert!(last.contains("connection lost · Connected"), "{last}");
+    let text = screen(&mut app, 110, 30).concat();
+    assert!(text.contains("connection lost · Connected"), "{text}");
     app.audio_status += " · OPUS 48 kHz 16-bit stereo";
     app.status.clear();
-    let last = screen(&mut app, 110, 30).pop().unwrap();
-    let text = last.split("  ").next().unwrap();
-    assert_eq!(text, "Local audio · reconnecting · connection lost");
+    let text = screen(&mut app, 110, 30).concat();
+    assert!(text.contains("Local audio · reconnecting · connection lost  "));
+    assert!(!text.contains("OPUS"), "{text}");
     app.audio_status = "Local audio · failed · OPUS 48 kHz".into();
-    let last = screen(&mut app, 110, 30).pop().unwrap();
-    assert!(last.starts_with("Local audio · failed  "), "{last}");
+    let text = screen(&mut app, 110, 30).concat();
+    assert!(text.contains("Local audio · failed  "), "{text}");
+    // A long one is not cut.
     app.audio_status = "Local audio · reconnecting · connection lost".into();
     app.status = "e".repeat(60);
-    let last = screen(&mut app, 110, 30).pop().unwrap();
-    assert!(last.contains(&app.status) && !last.contains("? help"));
+    assert!(screen(&mut app, 110, 30).concat().contains(&app.status));
 
-    app.music.filtering = true;
-    let last = screen(&mut app, 110, 30).pop().unwrap();
-    assert!(last.contains("Esc cancel filter"), "{last}");
-    app.music.filtering = false;
     app.editing = true;
     app.query = "abba".into();
-    let rows = screen(&mut app, 110, 30);
-    assert!(rows.last().unwrap().contains("Search: abba"));
-    assert!(rows[rows.len() - 2].starts_with('─'));
+    assert!(screen(&mut app, 110, 30).concat().contains("abba▏"));
 
     app.key_hints = true;
     let rows = screen(&mut app, 110, 30);
     assert!(rows.last().unwrap().contains("Esc cancel search"));
+    app.editing = false;
+    app.music.filtering = true;
+    let last = screen(&mut app, 110, 30).pop().unwrap();
+    assert!(last.contains("Esc cancel filter"), "{last}");
 }
 
 #[test]

@@ -34,6 +34,5 @@ fn offline_snapshot_is_real_rendering_and_explicitly_labeled() {
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("OFFLINE DEMO"));
-    assert!(text.contains("MA-TUI"));
     assert!(text.contains("Sample track"));
 }

@@ -185,7 +185,6 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
             "Enter/double-click",
             "Media keys",
             "Notifications",
-            "Layout",
             "Album art",
             "Spectrum",
             "Music source",
@@ -278,18 +277,16 @@ fn choices_change_with_the_arrows_and_the_mouse() {
 
 #[test]
 fn tab_goes_from_panel_to_panel_and_the_arrows_from_field_to_field() {
-    use ma_tui::settings::{
-        ARRANGEMENT, FORMAT, LIBRARY, NAME, PASSWORD, SAVE, SERVER, TRACK, USERNAME,
-    };
+    use ma_tui::settings::{ART, FORMAT, LIBRARY, NAME, PASSWORD, SAVE, SERVER, TRACK, USERNAME};
     let mut app = with_login();
     let mut press = |code| {
         app.key(KeyEvent::new(code, KeyModifiers::NONE));
         app.settings.as_ref().unwrap().field
     };
-    for expected in [NAME, TRACK, ARRANGEMENT, LIBRARY, SAVE, SERVER] {
+    for expected in [NAME, TRACK, ART, LIBRARY, SAVE, SERVER] {
         assert_eq!(press(KeyCode::Tab), expected);
     }
-    for expected in [SAVE, LIBRARY, ARRANGEMENT, TRACK, NAME, SERVER] {
+    for expected in [SAVE, LIBRARY, ART, TRACK, NAME, SERVER] {
         assert_eq!(press(KeyCode::BackTab), expected);
     }
     assert_eq!(press(KeyCode::Down), USERNAME);
@@ -299,7 +296,7 @@ fn tab_goes_from_panel_to_panel_and_the_arrows_from_field_to_field() {
     assert_eq!(press(KeyCode::Up), NAME - 1);
     assert_eq!(press(KeyCode::BackTab), SAVE);
     assert_eq!(press(KeyCode::BackTab), LIBRARY);
-    assert_eq!(press(KeyCode::BackTab), ARRANGEMENT);
+    assert_eq!(press(KeyCode::BackTab), ART);
     assert_eq!(press(KeyCode::BackTab), TRACK);
     assert_eq!(press(KeyCode::Up), FORMAT);
     assert_eq!(press(KeyCode::Tab), TRACK);
@@ -365,31 +362,25 @@ fn any_color_can_be_left_to_the_terminal() {
     assert_eq!(on("#102060"), Some(Color::White));
 
     // Nothing paints the background of the screen, and the cursor shows.
-    for layout in [
-        ma_tui::config::Layout::Classic,
-        ma_tui::config::Layout::Panes,
-    ] {
-        let mut app = App {
-            layout,
-            focus: ma_tui::ui::Focus::Music,
-            palette: Palette::parse(
-                "background='default'\nforeground='#ffffff'\naccent='#aec6ff'\nselection='#353535'\n",
-            )
-            .unwrap(),
-            ..Default::default()
-        };
-        let backend = ratatui::backend::TestBackend::new(120, 34);
-        let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
-            .draw(|frame| ma_tui::ui::draw(frame, &mut app))
-            .unwrap();
-        let cells = &terminal.backend().buffer().content;
-        let marked = [Color::Rgb(0xae, 0xc6, 0xff), Color::Rgb(0x35, 0x35, 0x35)];
-        assert!(cells
-            .iter()
-            .all(|cell| cell.bg == Color::Reset || marked.contains(&cell.bg)));
-        assert!(cells.iter().any(|cell| marked.contains(&cell.bg)));
-    }
+    let mut app = App {
+        focus: ma_tui::ui::Focus::Music,
+        palette: Palette::parse(
+            "background='default'\nforeground='#ffffff'\naccent='#aec6ff'\nselection='#353535'\n",
+        )
+        .unwrap(),
+        ..Default::default()
+    };
+    let backend = ratatui::backend::TestBackend::new(120, 34);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| ma_tui::ui::draw(frame, &mut app))
+        .unwrap();
+    let cells = &terminal.backend().buffer().content;
+    let marked = [Color::Rgb(0xae, 0xc6, 0xff), Color::Rgb(0x35, 0x35, 0x35)];
+    assert!(cells
+        .iter()
+        .all(|cell| cell.bg == Color::Reset || marked.contains(&cell.bg)));
+    assert!(cells.iter().any(|cell| marked.contains(&cell.bg)));
 }
 
 #[test]
@@ -449,13 +440,18 @@ fn library_entries_can_be_left_out() {
     // Nothing left is odd, but harmless.
     config.library_hidden = LibraryEntry::ALL.to_vec();
     show(&mut app, &config);
-    for layout in [
-        ma_tui::config::Layout::Classic,
-        ma_tui::config::Layout::Panes,
-    ] {
-        app.layout = layout;
-        screen(&mut app, 110, 30);
-        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    screen(&mut app, 110, 30);
+    app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+}
+
+/// There was a choice of two layouts once.
+#[test]
+fn a_config_that_still_names_a_layout_is_read_and_loses_it() {
+    for name in ["classic", "panes"] {
+        let text = format!("server = \"http://ma.example:8095\"\nlayout = \"{name}\"\n");
+        let config: ma_tui::config::Config = toml::from_str(&text).unwrap();
+        assert_eq!(config.server, "http://ma.example:8095");
+        assert!(!toml::to_string(&config).unwrap().contains("layout"));
     }
 }

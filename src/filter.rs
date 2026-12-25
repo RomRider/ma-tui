@@ -6,7 +6,6 @@
 //! library listing comes in pages and is filtered by the server instead: see
 //! `Browser::filtering`.
 use crate::{
-    config::Layout,
     music::{Page, Target},
     ui::{Action, App, Focus},
 };
@@ -37,7 +36,6 @@ impl App {
     /// The filter of a pane, empty when it has none.
     pub fn filter(&self, focus: Focus) -> &str {
         match focus {
-            _ if self.layout == Layout::Classic => "",
             Focus::Queue => &self.queue_filter,
             Focus::Search => &self.result_filter,
             Focus::Music => &self.music.page.filter,
@@ -158,7 +156,7 @@ impl App {
             Focus::Queue
         } else if searching {
             Focus::Search
-        } else if at_home && self.layout == Layout::Panes {
+        } else if at_home {
             Focus::Queue
         } else {
             Focus::Music
@@ -167,8 +165,6 @@ impl App {
             self.focus = focus;
             self.content = focus;
             self.music.start_filter();
-        } else if self.layout == Layout::Classic {
-            self.status = "Only library listings can be filtered in this layout".into();
         } else if self.visible(focus).is_empty() && self.filter(focus).is_empty() {
             self.status = "Nothing to filter here".into();
         } else {

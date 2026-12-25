@@ -209,7 +209,8 @@ fn first_rows(app: &mut App, width: u16) -> String {
         .buffer()
         .content
         .chunks(width as usize)
-        .take(6)
+        .rev()
+        .take(16)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n")
@@ -220,16 +221,19 @@ fn now_playing_shows_the_timer_and_keeps_the_speakers_name() {
     let mut app = app(json!({"sleep_timer_mode":"end_of_chapter","sleep_timer_expires_at": 1200}));
     app.queue_id = "one".into();
     let wide = first_rows(&mut app, 110);
-    assert!(wide.contains("SHUFFLE OFF · REPEAT OFF"));
+    assert!(wide.contains("Shuffle: Off | Repeat: Off"));
     assert!(!wide.contains("SLEEP"));
     app.count_down(1000.0);
     let wide = first_rows(&mut app, 110);
     assert!(
-        wide.contains("SLEEP AT CHAPTER END 3:20 · SHUFFLE OFF · REPEAT OFF"),
+        wide.contains("SLEEP AT CHAPTER END 3:20 | Shuffle: Off | Repeat: Off"),
         "{wide}"
     );
     let narrow = first_rows(&mut app, 60);
     assert!(narrow.contains("SLEEP AT CHAPTER END 3:20"), "{narrow}");
-    assert!(narrow.contains("NOW PLAYING · SPEAKER ONE"), "{narrow}");
-    assert!(!narrow.contains("SHUFFLE"), "{narrow}");
+    assert!(
+        narrow.to_uppercase().contains("SPEAKER ONE | SLEEP"),
+        "{narrow}"
+    );
+    assert!(!narrow.contains("Repeat"), "{narrow}");
 }

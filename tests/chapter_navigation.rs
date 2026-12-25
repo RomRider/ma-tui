@@ -155,7 +155,7 @@ fn the_controls_menu_lists_chapters_as_seeks() {
 fn the_player_shows_the_chapter_and_the_hints_name_the_keys() {
     let render = |app: &mut App| {
         let mut terminal =
-            ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 45)).unwrap();
         terminal.draw(|frame| ma_tui::ui::draw(frame, app)).unwrap();
         terminal
             .backend()

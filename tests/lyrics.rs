@@ -172,13 +172,23 @@ fn song() -> Value {
 }
 
 fn screen(app: &mut App) -> String {
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 30)).unwrap();
+    drawn(app, 110)
+}
+
+/// Without room for the panel.
+fn narrow(app: &mut App) -> String {
+    drawn(app, 85)
+}
+
+fn drawn(app: &mut App, width: u16) -> String {
+    let mut terminal =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 30)).unwrap();
     terminal.draw(|frame| ma_tui::ui::draw(frame, app)).unwrap();
     terminal
         .backend()
         .buffer()
         .content
-        .chunks(110)
+        .chunks(width as usize)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n")
@@ -187,34 +197,35 @@ fn screen(app: &mut App) -> String {
 #[test]
 fn the_playing_tracks_lyrics_follow_it_until_read_by_hand() {
     let mut app = playing(URI, "track", 250.0);
+    app.panel_fits = false;
     let Action::LoadLyrics { uri, title } = key(&mut app, KeyCode::Char('L')) else {
         panic!("a request");
     };
     assert_eq!(uri, URI);
     assert!(!title.contains('\u{1b}'));
-    assert!(screen(&mut app).contains("Loading lyrics…"));
+    assert!(narrow(&mut app).contains("Loading lyrics…"));
     answer(&mut app, URI, Ok(song()));
-    let shown = screen(&mut app);
+    let shown = narrow(&mut app);
     assert!(shown.contains("LYRICS · LIVE"), "{shown}");
     assert!(shown.contains("▶ Line 50."), "{shown}");
     assert!(!shown.contains("DETAILS"), "{shown}");
     assert!(!shown.contains("Now speaking"), "{shown}");
     app.elapsed = 300.0;
-    assert!(screen(&mut app).contains("▶ Line 60."));
+    assert!(narrow(&mut app).contains("▶ Line 60."));
 
     key(&mut app, KeyCode::Home);
-    let shown = screen(&mut app);
+    let shown = narrow(&mut app);
     assert!(shown.contains("Line 0.") && !shown.contains("▶ Line 60."));
     key(&mut app, KeyCode::End);
-    assert!(screen(&mut app).contains("▶ Line 60."));
+    assert!(narrow(&mut app).contains("▶ Line 60."));
     // There are no details behind the lyrics to switch to.
     assert_eq!(key(&mut app, KeyCode::Char('t')), Action::None);
-    assert!(screen(&mut app).contains("LYRICS · LIVE"));
+    assert!(narrow(&mut app).contains("LYRICS · LIVE"));
 
     // Another track starts: this one's lyrics stay, no longer followed, and
     // the same key moves on.
     app.queue_details["current_item"]["media_item"]["uri"] = json!("library://track/8");
-    let shown = screen(&mut app);
+    let shown = narrow(&mut app);
     assert!(
         shown.contains("LYRICS") && !shown.contains("LIVE"),
         "{shown}"
@@ -226,7 +237,7 @@ fn the_playing_tracks_lyrics_follow_it_until_read_by_hand() {
     ));
     // A late answer for the earlier track is not shown for this one.
     answer(&mut app, URI, Ok(song()));
-    assert!(screen(&mut app).contains("Loading lyrics…"));
+    assert!(narrow(&mut app).contains("Loading lyrics…"));
     key(&mut app, KeyCode::Esc);
     assert!(app.details.is_none());
 }
@@ -234,13 +245,14 @@ fn the_playing_tracks_lyrics_follow_it_until_read_by_hand() {
 #[test]
 fn no_lyrics_a_failure_and_a_full_queue_of_commands_each_say_so() {
     let mut app = playing(URI, "track", 0.0);
+    app.panel_fits = false;
     let action = key(&mut app, KeyCode::Char('L'));
     answer(&mut app, URI, Ok(as_transcript(&json!([null, null]))));
-    assert!(screen(&mut app).contains("No lyrics were found for this track"));
+    assert!(narrow(&mut app).contains("No lyrics were found for this track"));
     answer(&mut app, URI, Err("Music Assistant HTTP 500".into()));
-    assert!(screen(&mut app).contains("Could not load the lyrics: Music Assistant HTTP 500"));
+    assert!(narrow(&mut app).contains("Could not load the lyrics: Music Assistant HTTP 500"));
     not_sent(&mut app, &action);
-    assert!(screen(&mut app).contains("Busy: close and try again"));
+    assert!(narrow(&mut app).contains("Busy: close and try again"));
 }
 
 #[test]
@@ -251,6 +263,7 @@ fn only_a_track_has_lyrics() {
         ("a://podcast_episode/1", "podcast_episode"),
     ] {
         let mut app = playing(uri, kind, 0.0);
+        app.panel_fits = false;
         assert_eq!(key(&mut app, KeyCode::Char('L')), Action::None, "{kind}");
         assert!(app.details.is_none());
         assert!(app.status.to_lowercase().contains("track"));
@@ -390,11 +403,11 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
 
 #[test]
 fn beside_the_table_they_follow_every_track_by_themselves() {
-    use ma_tui::{config::Layout, lyrics, mouse};
+    use ma_tui::{lyrics, mouse};
     use std::time::{Duration, Instant};
     let now = Instant::now();
     let mut app = playing(URI, "track", 250.0);
-    app.layout = Layout::Panes;
+    app.key_hints = false;
     app.focus = Focus::Music;
     let shown = screen(&mut app);
     assert!(!shown.contains("Now playing"), "{shown}");
@@ -571,10 +584,9 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
 
 #[test]
 fn the_player_shows_the_line_being_sung_and_the_next() {
-    use ma_tui::{config::Layout, lyrics};
+    use ma_tui::lyrics;
     let now = std::time::Instant::now();
     let mut app = playing(URI, "track", 1.0);
-    app.layout = Layout::Panes;
     app.focus = Focus::Music;
     app.title = "Short title".into();
     app.artist = "Someone".into();
@@ -585,12 +597,9 @@ fn the_player_shows_the_line_being_sung_and_the_next() {
         line.map(|line| line.to_owned())
     };
 
-    // Off, nothing is looked up. Neither is it in the other layout.
+    // Off, nothing is looked up.
     assert_eq!(lyrics::next(&mut app, now), None);
     app.player_lyrics = true;
-    app.layout = Layout::Classic;
-    assert_eq!(lyrics::next(&mut app, now), None);
-    app.layout = Layout::Panes;
     assert!(lyrics::next(&mut app, now).is_some());
     answer(&mut app, URI, Ok(as_transcript(&json!([null, words]))));
 
