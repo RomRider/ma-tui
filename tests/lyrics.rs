@@ -295,7 +295,10 @@ fn a_tracks_menu_opens_its_lyrics_without_a_speaker() {
 async fn the_whole_track_is_sent_and_only_when_asked() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let track = json!({"uri":URI,"item_id":"7","provider":"library","name":"Song",
-                       "media_type":"track","metadata":{"description":null}});
+                       "media_type":"track","metadata":{"description":null},
+                       "provider_mappings":[
+                           {"item_id":"gone","provider_instance":"plex--a","available":false},
+                           {"item_id":"abc","provider_instance":"spotify--b","available":true}]});
     let (asked, mut commands) = tokio::sync::mpsc::unbounded_channel();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -320,6 +323,12 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
             let command = request["command"].as_str().unwrap().to_owned();
             let body = match command.as_str() {
                 "music/item_by_uri" => full.clone(),
+                // What it stored for the library track, and then finds online.
+                "metadata/get_track_lyrics"
+                    if request["args"]["track"]["provider"] == "library" =>
+                {
+                    json!([null, null])
+                }
                 "metadata/get_track_lyrics" => json!([null, "[00:01.00]Sung"]),
                 "players/all" => json!([]),
                 other => panic!("unexpected command: {other}"),
@@ -367,6 +376,14 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
         commands.recv().await.unwrap(),
         ("metadata/get_track_lyrics".into(), json!({"track": track}))
     );
+    let mut copy = track.clone();
+    copy["item_id"] = json!("abc");
+    copy["provider"] = json!("spotify--b");
+    copy.as_object_mut().unwrap().remove("uri");
+    assert_eq!(
+        commands.recv().await.unwrap(),
+        ("metadata/get_track_lyrics".into(), json!({"track": copy}))
+    );
     assert!(commands.try_recv().is_err());
     controller.shutdown().await;
 }
@@ -374,19 +391,21 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
 #[test]
 fn beside_the_table_they_follow_every_track_by_themselves() {
     use ma_tui::{config::Layout, lyrics, mouse};
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
     let mut app = playing(URI, "track", 250.0);
     app.layout = Layout::Panes;
     app.focus = Focus::Music;
     let shown = screen(&mut app);
     assert!(!shown.contains("Now playing"), "{shown}");
     // Nothing is read before anyone wants it.
-    assert_eq!(lyrics::next(&mut app), None);
+    assert_eq!(lyrics::next(&mut app, now), None);
 
     // The panel comes with the lyrics, and nothing covers the browser.
     assert_eq!(key(&mut app, KeyCode::Char('L')), Action::None);
-    let read = lyrics::next(&mut app).expect("a request");
+    let read = lyrics::next(&mut app, now).expect("a request");
     assert_eq!(read, Action::FollowLyrics { uri: URI.into() });
-    assert_eq!(lyrics::next(&mut app), None);
+    assert_eq!(lyrics::next(&mut app, now), None);
     assert!(app.details.is_none() && app.now_playing);
     assert!(screen(&mut app).contains("Looking for lyrics…"));
     answer(&mut app, URI, Ok(song()));
@@ -436,26 +455,30 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     let next = "library://track/8";
     app.queue_details["current_item"]["media_item"]["uri"] = json!(next);
     assert!(!screen(&mut app).contains("Line 60."));
-    let read = lyrics::next(&mut app).expect("a request");
+    // Though only once it stays, or skipping would ask for each on the way.
+    assert_eq!(lyrics::next(&mut app, now), None);
+    assert_eq!(lyrics::next(&mut app, now + Duration::from_secs(1)), None);
+    let now = now + Duration::from_secs(2);
+    let read = lyrics::next(&mut app, now).expect("a request");
     assert_eq!(read, Action::FollowLyrics { uri: next.into() });
     answer(&mut app, URI, Ok(song()));
     assert!(screen(&mut app).contains("Looking for lyrics…"));
     answer(&mut app, next, Ok(as_transcript(&json!([null, null]))));
-    assert!(screen(&mut app).contains("No lyrics for this."));
+    assert!(screen(&mut app).contains("No lyrics found."));
     // One that did not get through is sent again, quietly.
     app.lyrics = None;
     app.status.clear();
-    let read = lyrics::next(&mut app).unwrap();
+    let read = lyrics::next(&mut app, now).unwrap();
     not_sent(&mut app, &read);
-    assert!(app.status.is_empty() && lyrics::next(&mut app).is_some());
+    assert!(app.status.is_empty() && lyrics::next(&mut app, now).is_some());
     // A failure waits until it is asked for again.
     answer(&mut app, next, Err("HTTP 500".into()));
     assert!(screen(&mut app).contains("Lyrics failed."));
-    assert_eq!(lyrics::next(&mut app), None);
+    assert_eq!(lyrics::next(&mut app, now), None);
     key(&mut app, KeyCode::Char('L'));
     assert!(!app.now_playing, "the panel only came for the lyrics");
     key(&mut app, KeyCode::Char('L'));
-    assert!(lyrics::next(&mut app).is_some());
+    assert!(lyrics::next(&mut app, now).is_some());
 
     // Radio has none to ask for, and a panel that was open stays open.
     key(&mut app, KeyCode::Char('L'));
@@ -463,8 +486,8 @@ fn beside_the_table_they_follow_every_track_by_themselves() {
     key(&mut app, KeyCode::Char('L'));
     app.queue_details["current_item"]["media_item"] =
         json!({"uri": "library://radio/1", "media_type": "radio", "name": "Station"});
-    assert_eq!(lyrics::next(&mut app), None);
-    assert!(screen(&mut app).contains("No lyrics for this."));
+    assert_eq!(lyrics::next(&mut app, now), None);
+    assert!(screen(&mut app).contains("No lyrics found."));
     key(&mut app, KeyCode::Char('L'));
     assert!(app.now_playing && !screen(&mut app).contains("lyrics"));
 }

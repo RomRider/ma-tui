@@ -557,10 +557,25 @@ impl ApiClient {
     /// may ask lyrics providers one after another before it answers.
     pub async fn lyrics(&self, uri: &str) -> Result<Value> {
         let track = self.item(uri).await?;
+        let answer = self.track_lyrics(&track).await?;
+        if !crate::lyrics::is_empty(&answer) {
+            return Ok(answer);
+        }
+        // For a library track the server only says what it stored when it last
+        // refreshed it, which it does every 90 days. It does look for those of
+        // a provider's track.
+        match crate::lyrics::provider_copy(&track) {
+            Some(copy) => self.track_lyrics(&copy).await,
+            None => Ok(answer),
+        }
+    }
+
+    async fn track_lyrics(&self, track: &Value) -> Result<Value> {
+        // The server asks LRCLIB once in 30 seconds, and has others wait.
         self.command_within(
             "metadata/get_track_lyrics",
             json!({ "track": track }),
-            std::time::Duration::from_secs(30),
+            std::time::Duration::from_secs(90),
         )
         .await
         .map(|answer| crate::lyrics::as_transcript(&answer))

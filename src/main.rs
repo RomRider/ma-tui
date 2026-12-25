@@ -502,7 +502,7 @@ async fn main() -> Result<()> {
                     }
                     changed = true;
                 }
-                if let Some(action) = ma_tui::lyrics::next(app) {
+                if let Some(action) = ma_tui::lyrics::next(app, std::time::Instant::now()) {
                     dispatch(app, action, &requests, &selection);
                     changed = true;
                 }

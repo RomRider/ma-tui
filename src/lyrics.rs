@@ -12,6 +12,7 @@ use crate::{
     ui::{Action, App},
 };
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 /// The playing track's lyrics in the now playing panel.
 pub struct Side {
@@ -21,6 +22,8 @@ pub struct Side {
     /// The first row shown, which drawing sets while it follows the music.
     pub scroll: usize,
     pub following: bool,
+    /// When to ask for them, until that is done.
+    due: Option<Instant>,
 }
 
 impl Side {
@@ -31,6 +34,7 @@ impl Side {
             cues: Vec::new(),
             scroll: 0,
             following: true,
+            due: None,
         }
     }
 
@@ -66,6 +70,10 @@ pub fn toggle(app: &mut App) -> Action {
         app.side_lyrics = true;
         app.panel_for_lyrics = !app.now_playing;
         app.now_playing = true;
+        // The server says there are none when it could not look, too.
+        if matches!(&app.lyrics, Some(side) if side.transcript == Transcript::Missing) {
+            app.lyrics = None;
+        }
         forget_failure(app);
     }
     Action::None
@@ -78,8 +86,12 @@ pub fn forget_failure(app: &mut App) {
     }
 }
 
+/// How long a track must stay before its lyrics are asked for. The server looks
+/// for few, one after another, so those of skipped tracks would hold up the rest.
+const SETTLED: Duration = Duration::from_secs(2);
+
 /// The read the panel needs once another track plays, if any.
-pub fn next(app: &mut App) -> Option<Action> {
+pub fn next(app: &mut App, now: Instant) -> Option<Action> {
     if !beside(app) || !app.connected {
         return None;
     }
@@ -88,16 +100,25 @@ pub fn next(app: &mut App) -> Option<Action> {
         return None;
     }
     let uri = media["uri"].as_str().unwrap_or_default().to_owned();
-    if app.lyrics.as_ref().is_some_and(|side| side.uri == uri) {
-        return None;
+    if let Some(side) = app.lyrics.as_mut().filter(|side| side.uri == uri) {
+        return side
+            .due
+            .take_if(|due| now >= *due)
+            .map(|_| Action::FollowLyrics { uri });
     }
     let readable = !uri.is_empty() && media["media_type"] == "track";
     let state = match readable {
         true => Transcript::Loading,
         false => Transcript::Missing,
     };
-    app.lyrics = Some(Side::new(uri.clone(), state));
-    readable.then_some(Action::FollowLyrics { uri })
+    let mut side = Side::new(uri.clone(), state);
+    // The first is wanted at once.
+    if readable && app.lyrics.is_some() {
+        side.due = Some(now + SETTLED);
+    }
+    let ask = readable && side.due.is_none();
+    app.lyrics = Some(side);
+    ask.then_some(Action::FollowLyrics { uri })
 }
 
 /// The line being sung, when the panel marks it.
@@ -145,6 +166,30 @@ pub fn as_transcript(value: &Value) -> Value {
         text = "";
     }
     json!([text, cues])
+}
+
+/// Whether an answer of `as_transcript` has no words in it.
+pub fn is_empty(answer: &Value) -> bool {
+    Transcript::parse(answer) == Transcript::Missing
+}
+
+/// A library track as the one of the provider it comes from.
+pub fn provider_copy(track: &Value) -> Option<Value> {
+    if track["provider"] != "library" {
+        return None;
+    }
+    let mapping = track["provider_mappings"].as_array()?.iter().find(|one| {
+        one["available"] != false
+            && ["item_id", "provider_instance"]
+                .iter()
+                .all(|key| one[key].as_str().is_some_and(|value| !value.is_empty()))
+    })?;
+    let mut copy = track.clone();
+    copy["item_id"] = mapping["item_id"].clone();
+    copy["provider"] = mapping["provider_instance"].clone();
+    // The server makes the address that belongs to these.
+    copy.as_object_mut()?.remove("uri");
+    Some(copy)
 }
 
 /// Whether a text is LRC, not plain lyrics that mention a time somewhere.

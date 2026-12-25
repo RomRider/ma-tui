@@ -129,7 +129,7 @@ fn lyrics_state(app: &App) -> Lyrics {
     let playing = crate::chapters::playing_uri(&app.queue_details);
     match app.lyrics.as_ref().filter(|side| side.uri == playing) {
         Some(side) => match side.transcript {
-            Transcript::Missing => Lyrics::Note("No lyrics for this."),
+            Transcript::Missing => Lyrics::Note("No lyrics found."),
             Transcript::Failed(_) => Lyrics::Note("Lyrics failed. L twice tries again."),
             _ => Lyrics::Shown,
         },
