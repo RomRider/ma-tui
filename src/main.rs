@@ -454,11 +454,15 @@ async fn main() -> Result<()> {
         };
         let mut shown = config.clone();
         let server_base = config.server.trim_end_matches('/').to_owned();
+        // The media controls belong to the copy that is the speaker.
+        let (media_wanted, wanted) = tokio::sync::watch::channel(!elsewhere);
         let (mut mpris_state, mut mpris_commands, mpris) = if config.mpris {
             let (state, receiver) =
                 tokio::sync::watch::channel(ma_tui::mpris::NowPlaying::default());
             let (commands, actions) = tokio::sync::mpsc::unbounded_channel();
-            match ma_tui::mpris::Mpris::start(commands, receiver, config.notifications).await {
+            match ma_tui::mpris::Mpris::start(commands, receiver, config.notifications, wanted)
+                .await
+            {
                 Ok(mpris) => (Some(state), Some(actions), Some(mpris)),
                 Err(error) => {
                     app.status = format!("Media keys unavailable: {error}");
@@ -512,6 +516,7 @@ async fn main() -> Result<()> {
                         waiting = None;
                         tell = false;
                         app.speaker_elsewhere = false;
+                        let _ = media_wanted.send(true);
                         app.status = match start_speaker(&config, &token, schema.clone()) {
                             Ok((audio, spectrum)) => {
                                 app.spectrum = Some(spectrum.clone());

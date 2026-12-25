@@ -7,8 +7,11 @@ use anyhow::Result;
 use serde_json::json;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
-    time::Instant,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
 };
 use tokio::{
     sync::{mpsc, watch},
@@ -16,6 +19,7 @@ use tokio::{
 };
 use zbus::{
     connection::Builder,
+    fdo::RequestNameFlags,
     interface,
     object_server::{InterfaceRef, SignalEmitter},
     ObjectPath, OwnedVariant, Variant,
@@ -664,21 +668,26 @@ fn metadata_value(value: Variant<'static>) -> zbus::fdo::Result<OwnedVariant> {
     OwnedVariant::try_from(value).map_err(|error| zbus::fdo::Error::Failed(error.to_string()))
 }
 
+/// How often a copy without the media controls looks whether it can have them.
+const RETRY: Duration = Duration::from_secs(2);
+
 /// Holds the session-bus name and the state watcher for as long as MA-TUI runs.
 pub struct Mpris {
     connection: zbus::Connection,
-    task: JoinHandle<()>,
+    tasks: [JoinHandle<()>; 2],
 }
 
 impl Mpris {
+    /// The desktop only sees the copy that has the name. This one asks for it
+    /// once `wanted` is true, and never takes it from another that has it.
     pub async fn start(
         commands: mpsc::UnboundedSender<MprisCommand>,
         state: watch::Receiver<NowPlaying>,
         notifications: bool,
+        wanted: watch::Receiver<bool>,
     ) -> Result<Self> {
         let position = Arc::new(Mutex::new(PositionClock::new(&state.borrow())));
         let connection = Builder::session()
-            .name(BUS_NAME)
             .serve_at(OBJECT_PATH, MediaPlayer2)
             .serve_at(
                 OBJECT_PATH,
@@ -694,21 +703,48 @@ impl Mpris {
             .object_server()
             .interface::<_, Player>(OBJECT_PATH)
             .await?;
-        let task = tokio::spawn(watch_state(
+        let named = Arc::new(AtomicBool::new(false));
+        let name = tokio::spawn(take_name(connection.clone(), wanted, named.clone()));
+        let watcher = tokio::spawn(watch_state(
             player,
             state,
             position,
             connection.clone(),
-            notifications,
+            notifications.then_some(named),
         ));
-        Ok(Self { connection, task })
+        Ok(Self {
+            connection,
+            tasks: [name, watcher],
+        })
     }
 
     pub async fn shutdown(self) {
-        let Self { connection, task } = self;
-        task.abort();
-        let _ = task.await;
+        let Self { connection, tasks } = self;
+        for task in tasks {
+            task.abort();
+            let _ = task.await;
+        }
         drop(connection);
+    }
+}
+
+async fn take_name(
+    connection: zbus::Connection,
+    mut wanted: watch::Receiver<bool>,
+    named: Arc<AtomicBool>,
+) {
+    if wanted.wait_for(|wanted| *wanted).await.is_err() {
+        return;
+    }
+    loop {
+        match connection
+            .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
+            .await
+        {
+            Ok(_) => return named.store(true, Ordering::Relaxed),
+            Err(zbus::Error::NameTaken) => tokio::time::sleep(RETRY).await,
+            Err(_) => return,
+        }
     }
 }
 
@@ -717,7 +753,8 @@ async fn watch_state(
     mut state: watch::Receiver<NowPlaying>,
     position: Arc<Mutex<PositionClock>>,
     connection: zbus::Connection,
-    notifications: bool,
+    // Whether this copy has the media controls, when it should notify at all.
+    notifications: Option<Arc<AtomicBool>>,
 ) {
     let mut previous = state.borrow_and_update().clone();
     let mut previous_at = Instant::now();
@@ -752,6 +789,8 @@ async fn watch_state(
             return;
         }
         if notifications
+            .as_ref()
+            .is_some_and(|named| named.load(Ordering::Relaxed))
             && track_changed
             && next.track_id != NO_TRACK
             && next.playback_status == PlaybackStatus::Playing

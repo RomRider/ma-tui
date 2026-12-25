@@ -300,8 +300,9 @@ the Waybar/Omarchy bar can show the title, artists, album, cover URL, length,
 position, status, volume, shuffle and repeat. They can play, pause, stop, move
 between queue items, seek, and change volume, shuffle or repeat on the selected
 player. `mpris = true` is the default; set it to `false` to disable this
-integration. If another MA-TUI instance already owns the name, this one continues
-without MPRIS and shows a notice.
+integration. With several copies running, the one that is this computer's speaker
+has these controls, and the copy that takes its place gets them too. If none is a
+speaker, the first one started has them.
 
 `notifications = false` is the default. Set it to `true` to show a desktop
 notification for each new track while playing, replacing the previous one.

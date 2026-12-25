@@ -769,9 +769,11 @@ retain selected-player and queue checks. Position is estimated between snapshots
 a position jump emits `Seeked`. Artwork is the unauthenticated MA image-proxy URL,
 not an authenticated image fetch.
 
-The name is optional: a name already owned by another instance leaves the TUI
-connected and reports a notice rather than replacing its owner. Notifications are
-also optional and replace the prior notification for each newly playing track.
+The name is asked for by the copy that is the local speaker, or by any copy when
+local playback is off. It is never taken from another instance: a copy that finds
+it owned asks again every two seconds, and only its owner sends notifications.
+Those are optional and replace the prior one for each newly playing track.
+Without a session bus the TUI runs on and shows a notice.
 
 ## Library edits, radio and playlists (2026-09-23)
 
