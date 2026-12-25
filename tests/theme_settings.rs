@@ -280,3 +280,25 @@ fn tab_goes_from_panel_to_panel_and_the_arrows_from_field_to_field() {
     assert_eq!(press(KeyCode::Up), VOLUME);
     assert_eq!(press(KeyCode::Tab), TRACK);
 }
+
+#[test]
+fn a_palette_of_our_own_wins_over_omarchy() {
+    let home = std::env::temp_dir().join(format!("ma-tui-own-{}", uuid::Uuid::new_v4()));
+    let (state, config) = (home.join("state"), home.join("config"));
+    let paths = theme::paths_in(&home, &state, &config);
+    let write = |dir: std::path::PathBuf, accent: &str| {
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = format!("background='#010203'\nforeground='#ffffff'\naccent='{accent}'\n");
+        std::fs::write(dir.join("colors.toml"), text).unwrap();
+    };
+    let accent = || {
+        let mut palette = theme::Palette::default();
+        theme::reload(&mut palette, &paths);
+        palette.accent
+    };
+    write(state.join("omarchy/current/theme"), "#0000ff");
+    assert_eq!(accent(), ratatui::style::Color::Rgb(0, 0, 255));
+    write(config.join("ma-tui"), "#ff0000");
+    assert_eq!(accent(), ratatui::style::Color::Rgb(255, 0, 0));
+    std::fs::remove_dir_all(home).unwrap();
+}

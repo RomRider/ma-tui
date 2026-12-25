@@ -305,6 +305,18 @@ notification for each new track while playing, replacing the previous one.
 
 ## Themes
 
+To choose your own colors, or have a tool such as matugen write them, create
+`~/.config/ma-tui/colors.toml`:
+
+```toml
+background = "#1a1b26"
+foreground = "#c0caf5"
+accent = "#7aa2f7"
+light_foreground = "#565f89" # dim text and borders
+selection = "#292e42"        # selected row
+```
+
+It wins over any Omarchy theme, and changes show at once. Without it,
 MA-TUI rereads Omarchy's `colors.toml` every 500 ms, supporting both the current
 `~/.local/state/omarchy/current/theme/` layout and the older
 `~/.config/omarchy/current/theme/` one, and keeps the last valid palette while a

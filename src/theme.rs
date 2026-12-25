@@ -1,6 +1,6 @@
-//! Read Omarchy palettes without changing desktop settings or installing hooks.
+//! Read MA-TUI's own palette file or Omarchy's, without changing desktop settings or installing hooks.
 use ratatui::style::Color;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -54,6 +54,7 @@ impl Palette {
     }
 }
 
+/// Where a palette may be, first match first.
 pub fn paths() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return vec![];
@@ -66,7 +67,13 @@ pub fn paths() -> Vec<PathBuf> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".config"));
+    paths_in(&home, &state, &config)
+}
+
+/// A file of MA-TUI's own wins: whoever writes one wants it used.
+pub fn paths_in(home: &Path, state: &Path, config: &Path) -> Vec<PathBuf> {
     vec![
+        config.join("ma-tui/colors.toml"),
         state.join("omarchy/current/theme/colors.toml"),
         home.join(".local/state/omarchy/current/theme/colors.toml"),
         config.join("omarchy/current/theme/colors.toml"),
@@ -74,7 +81,7 @@ pub fn paths() -> Vec<PathBuf> {
 }
 
 /// Reopen the path each time: theme changes replace directories/symlinks.
-/// Keep the last valid palette while Omarchy is staging the next theme.
+/// Keep the last valid palette while the next theme is being written.
 pub fn reload(palette: &mut Palette, paths: &[PathBuf]) {
     for path in paths {
         if let Some(next) = std::fs::read_to_string(path)
