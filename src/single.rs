@@ -40,15 +40,19 @@ pub fn claim_in(dir: &Path, player_id: &str) -> Option<Claim> {
     }
 }
 
-/// Like `claim_in`, but gives a copy that is just quitting time to finish.
-pub async fn claim(player_id: &str) -> Option<Claim> {
+/// `claim_in` where the locks of this user are.
+pub fn try_claim(player_id: &str) -> Option<Claim> {
     // Private to the user. Anywhere shared, others could take the lock.
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty());
-    let Some(dir) = dir.map(PathBuf::from) else {
-        return Some(Claim { _lock: None });
-    };
+    match std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()) {
+        Some(dir) => claim_in(Path::new(&dir), player_id),
+        None => Some(Claim { _lock: None }),
+    }
+}
+
+/// Like `try_claim`, but gives a copy that is just quitting time to finish.
+pub async fn claim(player_id: &str) -> Option<Claim> {
     for _ in 0..10 {
-        if let Some(claim) = claim_in(&dir, player_id) {
+        if let Some(claim) = try_claim(player_id) {
             return Some(claim);
         }
         tokio::time::sleep(Duration::from_millis(200)).await;

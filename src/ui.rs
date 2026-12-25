@@ -276,7 +276,8 @@ impl App {
     pub fn expire_notice(&mut self, now: std::time::Instant) -> bool {
         const SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
         const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
-        const ROUTINE: [&str; 15] = [
+        const ROUTINE: [&str; 16] = [
+            TAKEN_OVER,
             "Added to ",
             "Bookmark removed",
             "Bookmark saved",
@@ -1369,6 +1370,9 @@ fn message(app: &App, width: usize) -> String {
     }
     line
 }
+
+/// Said when that one has gone.
+pub const TAKEN_OVER: &str = "This MA-TUI now plays the music on this computer";
 
 /// Said once by a copy that leaves the speaker to one already running.
 pub const ELSEWHERE: &str =

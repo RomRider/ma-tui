@@ -80,7 +80,7 @@ Registration issues no play command, but Music Assistant can send audio to the
 endpoint. Changing the server or a speaker setting other than the volume restarts
 it; quitting stops local audio. `--remote-only` and `--local` override registration.
 Only one running MA-TUI is the speaker; another one started beside it says so and
-is a remote control for it.
+is a remote control for it, until the first one has quit and it takes its place.
 
 Local audio follows the desktop's ALSA/PipeWire routing; an explicitly selected
 missing device fails visibly rather than falling back, and `--list-devices` lists

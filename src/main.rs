@@ -29,6 +29,34 @@ fn dispatch(
     }
 }
 
+/// How often a copy that is not the speaker looks whether it can be.
+const TAKEOVER: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Make this computer a speaker. Must run inside the async runtime.
+fn start_speaker(
+    config: &ma_tui::config::Config,
+    token: &str,
+    schema: std::sync::Arc<std::sync::atomic::AtomicU32>,
+) -> anyhow::Result<(ma_tui::audio::AudioHandle, ma_tui::visualizer::Analyzer)> {
+    // The visualizer analyzes only what this endpoint plays.
+    let spectrum = ma_tui::visualizer::Analyzer::new();
+    let audio = ma_tui::audio::start(
+        ma_tui::audio::AudioConfig {
+            server: config.server.clone(),
+            token: token.to_owned(),
+            player_id: config.player_id.clone(),
+            player_name: config.player_name.clone(),
+            device_id: config.device_id.clone(),
+            output_buffer_frames: config.output_buffer_frames,
+            volume: config.volume,
+            muted: false,
+            schema: Some(schema),
+        },
+        Some(std::sync::Arc::new(spectrum.clone())),
+    )?;
+    Ok((audio, spectrum))
+}
+
 /// Fictional chapters at fixed starts, for the offline demo.
 fn demo_chapters(names: &[&str]) -> Vec<ma_tui::chapters::Chapter> {
     names
@@ -360,22 +388,7 @@ async fn main() -> Result<()> {
             false => None,
         };
         if let Some(claim) = claim {
-            // The visualizer analyzes only what this endpoint plays.
-            let spectrum = ma_tui::visualizer::Analyzer::new();
-            let audio = ma_tui::audio::start(
-                ma_tui::audio::AudioConfig {
-                    server: config.server.clone(),
-                    token: token_value.clone(),
-                    player_id: config.player_id.clone(),
-                    player_name: config.player_name.clone(),
-                    device_id: config.device_id.clone(),
-                    output_buffer_frames: config.output_buffer_frames,
-                    volume: config.volume,
-                    muted: false,
-                    schema: Some(api.schema_handle()),
-                },
-                Some(std::sync::Arc::new(spectrum.clone())),
-            )?;
+            let (audio, spectrum) = start_speaker(&config, token_value, api.schema_handle())?;
             speaker = Some((audio, spectrum, claim));
         }
         // The server says when something changed; polling is the safety net.
@@ -383,6 +396,7 @@ async fn main() -> Result<()> {
             Ok((events, stream)) => (Some(events), Some(stream)),
             Err(_) => (None, None),
         };
+        let schema = api.schema_handle();
         let renderer = ma_tui::artwork::renderer(config.album_art).0;
         let covers = config.album_art.enabled().then(|| renderer.source_size());
         let mut controller = ma_tui::controller::Controller::start(api, stream, covers);
@@ -392,7 +406,9 @@ async fn main() -> Result<()> {
         // Another copy already is this speaker, which this one still controls.
         let elsewhere = local && speaker.is_none();
         let mut tell = elsewhere;
-        let audio_status = speaker.as_ref().map(|(audio, ..)| audio.status.clone());
+        let mut waiting = elsewhere.then(std::time::Instant::now);
+        let audio_status =
+            std::cell::RefCell::new(speaker.as_ref().map(|(audio, ..)| audio.status.clone()));
         let local_id = if local {
             Some(config.player_id.as_str())
         } else {
@@ -426,6 +442,7 @@ async fn main() -> Result<()> {
         // is how to have it try again.
         let gave_up = || {
             audio_status
+                .borrow()
                 .as_ref()
                 .is_some_and(|status| status.borrow().state == "failed")
         };
@@ -488,7 +505,26 @@ async fn main() -> Result<()> {
                     tell = false;
                     changed = true;
                 }
-                if let Some(status) = &audio_status {
+                // That copy may have quit, or worse, since the last look.
+                if waiting.is_some_and(|last| last.elapsed() >= TAKEOVER) {
+                    waiting = Some(std::time::Instant::now());
+                    if let Some(claim) = ma_tui::single::try_claim(&config.player_id) {
+                        waiting = None;
+                        tell = false;
+                        app.speaker_elsewhere = false;
+                        app.status = match start_speaker(&config, &token, schema.clone()) {
+                            Ok((audio, spectrum)) => {
+                                app.spectrum = Some(spectrum.clone());
+                                *audio_status.borrow_mut() = Some(audio.status.clone());
+                                speaker = Some((audio, spectrum, claim));
+                                ui::TAKEN_OVER.into()
+                            }
+                            Err(error) => format!("Local audio could not start: {error}"),
+                        };
+                        changed = true;
+                    }
+                }
+                if let Some(status) = audio_status.borrow().as_ref() {
                     let status = status.borrow();
                     let line = ma_tui::presentation::local_audio_status_line(
                         &status.state,
