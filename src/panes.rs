@@ -8,7 +8,7 @@ use crate::{
     music::{Media, Target, PAGE_SIZE},
     now_playing, source,
     theme::Palette,
-    ui::{self, App, Focus},
+    ui::{self, App, Focus, Search},
 };
 use crossterm::event::KeyCode;
 use ratatui::{
@@ -635,13 +635,20 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Search && !app.editing;
     if app.results.is_empty() {
         back(app, area, Spot::Browser);
-        let title = format!("{BACK} · Results · 0");
+        let title = match app.search {
+            // How many there are is not known yet.
+            Search::Waiting(_) | Search::Failed(_) => format!("{BACK} · Results"),
+            _ => format!("{BACK} · Results · 0"),
+        };
         let area = pane(frame, area, app.palette, &title, focused);
         return notice(
             frame,
             area,
             app.palette,
-            "Press / to search every provider.",
+            app.search
+                .note()
+                .as_deref()
+                .unwrap_or("Press / to search every provider."),
         );
     }
     let panels = app.search_panels();

@@ -124,6 +124,11 @@ async fn main() -> Result<()> {
                         .filter(|t| t.title.to_lowercase().contains(&query.to_lowercase()))
                         .cloned()
                         .collect();
+                    app.search = if app.results.is_empty() {
+                        ui::Search::Nothing(query)
+                    } else {
+                        ui::Search::Idle
+                    };
                     app.status = "Demo search complete (fictional offline data)".into();
                 } else if let ui::Action::LoadDetails { uri, title } = action {
                     // A fictional item, so the pane can be seen offline.

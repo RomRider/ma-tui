@@ -967,6 +967,8 @@ pub struct App {
     pub players: Vec<PlayerView>,
     pub queue: Vec<TrackView>,
     pub results: Vec<TrackView>,
+    /// What to say where the results would be, while there are none.
+    pub search: Search,
     /// Search marks use media URIs, separate from the Music browser's page marks.
     pub search_selection: HashSet<String>,
     pub selected_id: Option<String>,
@@ -1071,6 +1073,7 @@ impl Default for App {
             players: vec![],
             queue: vec![],
             results: vec![],
+            search: Search::Idle,
             search_selection: HashSet::new(),
             selected_id: None,
             title: "No player selected".into(),
@@ -1899,6 +1902,34 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
+/// Why there are no search results to show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Search {
+    /// Nothing was searched for, or the results speak for themselves.
+    #[default]
+    Idle,
+    /// The server has not answered this query yet.
+    Waiting(String),
+    /// It found nothing for this one.
+    Nothing(String),
+    Failed(String),
+}
+
+impl Search {
+    pub fn note(&self) -> Option<String> {
+        match self {
+            Self::Idle => None,
+            Self::Waiting(query) => Some(format!("Searching for “{query}”…")),
+            Self::Nothing(query) => Some(format!(
+                "Nothing found for “{query}”. Press / to change the search."
+            )),
+            Self::Failed(error) => Some(format!(
+                "Search failed: {error}. Press / and Enter to try again."
+            )),
+        }
+    }
+}
+
 fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
     app.mouse.add(area, Spot::Pane(Pane::Search));
     let palette = app.palette;
@@ -1927,7 +1958,10 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
             Some(&app.search_selection),
         ),
         app.search_cursor,
-        "  / search for tracks across providers",
+        &app.search.note().map_or_else(
+            || "  / search for tracks across providers".into(),
+            |note| format!("  {note}"),
+        ),
     );
 }
 

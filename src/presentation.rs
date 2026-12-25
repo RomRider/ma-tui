@@ -2,7 +2,7 @@ use crate::{
     controller::Update,
     controls::{Entry, InputKind, Menu, Prompt, PromptTarget},
     music::{Media, Target},
-    ui::{Action, App, PlayerView, TrackView},
+    ui::{Action, App, PlayerView, Search, TrackView},
 };
 use std::fmt::Write as _;
 
@@ -452,31 +452,40 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                 }
             }
         }
-        Update::Search(query, result) if query == app.query.trim() => match result {
-            Ok(tracks) => {
-                app.results = tracks
-                    .into_iter()
-                    .map(|t| TrackView {
-                        uri: t.uri,
-                        media: t.media,
-                        title: display(t.title),
-                        artist: display(t.artist),
-                        ..Default::default()
-                    })
-                    .collect();
-                app.search_cursor = 0;
-                app.result_filter.clear();
-                app.mouse.panels = Default::default();
-                app.status = format!(
-                    "Search complete · {} results (up to 50 per type)",
-                    app.results.len()
-                );
+        // Not the text in the box, which may already be the next search.
+        Update::Search(query, result) if app.search == Search::Waiting(query.clone()) => {
+            match result {
+                Ok(tracks) => {
+                    app.results = tracks
+                        .into_iter()
+                        .map(|t| TrackView {
+                            uri: t.uri,
+                            media: t.media,
+                            title: display(t.title),
+                            artist: display(t.artist),
+                            ..Default::default()
+                        })
+                        .collect();
+                    app.search = if app.results.is_empty() {
+                        Search::Nothing(query)
+                    } else {
+                        Search::Idle
+                    };
+                    app.search_cursor = 0;
+                    app.result_filter.clear();
+                    app.mouse.panels = Default::default();
+                    app.status = format!(
+                        "Search complete · {} results (up to 50 per type)",
+                        app.results.len()
+                    );
+                }
+                Err(error) => {
+                    app.results.clear();
+                    app.search = Search::Failed(error.clone());
+                    app.status = error;
+                }
             }
-            Err(error) => {
-                app.results.clear();
-                app.status = error;
-            }
-        },
+        }
         Update::MediaItem { uri, item } => {
             let item = item.as_ref();
             // From 2.11 a library item event carries no favourite state (it is
@@ -744,8 +753,9 @@ pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
     app.notice = None;
     app.pending = None;
     match action {
-        Action::Search(_) => {
+        Action::Search(query) => {
             app.results.clear();
+            app.search = Search::Waiting(query.clone());
             app.status = "Searching…".into();
         }
         Action::Browse { .. } => {
@@ -767,6 +777,10 @@ pub fn sent(app: &mut App, action: &Action, now: std::time::Instant) {
 pub fn not_sent(app: &mut App, action: &Action) {
     app.status = "Busy: command not sent; try again".into();
     match action {
+        Action::Search(_) => {
+            app.results.clear();
+            app.search = Search::Failed("Busy".into());
+        }
         Action::Browse { .. } => app.music.apply(
             app.music.generation,
             Err("Busy: press r to retry loading music".into()),
