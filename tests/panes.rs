@@ -283,3 +283,73 @@ fn sources_are_shown_as_configured() {
         assert!(row(&text, "Song 1").contains("Subsonic"), "{text}");
     }
 }
+
+#[test]
+fn tab_reaches_the_library_and_leaves_the_open_page_alone() {
+    let mut app = app();
+    let around = |app: &mut App, code| -> Vec<&'static str> {
+        let mut seen = Vec::new();
+        for _ in 0..8 {
+            press(app, code);
+            seen.push(match app.focus {
+                Focus::Players => "players",
+                Focus::Music => "music",
+                Focus::Queue => "queue",
+                Focus::Search => "search",
+                Focus::Library => "library",
+            });
+        }
+        seen
+    };
+    // With nothing open the browser is the library.
+    let home = [
+        "queue", "players", "music", "queue", "players", "music", "queue", "players",
+    ];
+    assert_eq!(around(&mut app, KeyCode::Tab), home);
+    app.focus = Focus::Music;
+
+    let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
+    let generation = app.music.generation;
+    app.music
+        .apply(generation, Ok(((0..5).map(track).collect(), None)));
+    app.music.page.cursor = 3;
+    let open = [
+        "queue", "library", "players", "music", "queue", "library", "players", "music",
+    ];
+    assert_eq!(around(&mut app, KeyCode::Tab), open);
+    let back = [
+        "players", "library", "queue", "music", "players", "library", "queue", "music",
+    ];
+    assert_eq!(around(&mut app, KeyCode::BackTab), back);
+
+    // Moving in the library changes nothing until something is opened.
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::BackTab);
+    assert!(app.focus == Focus::Library);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.music.library_mut().unwrap().cursor, 2);
+    assert!(app.music.page.target == Target::RecentlyAdded && app.music.page.cursor == 3);
+    row(&screen(&mut app, 120, 30), "Song 4");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.target == Target::RecentlyAdded);
+    app.focus = Focus::Library;
+    let opened = press(&mut app, KeyCode::Enter);
+    assert!(matches!(opened, Action::Browse { .. }) && app.focus == Focus::Music);
+    assert_eq!(app.music.history.len(), 1);
+
+    // From search results over the bare library, too, and they stay.
+    app.music.home();
+    app.results = vec![TrackView {
+        title: "Found".into(),
+        ..Default::default()
+    }];
+    (app.focus, app.content) = (Focus::Search, Focus::Search);
+    press(&mut app, KeyCode::Tab);
+    assert!(app.focus == Focus::Library);
+    row(&screen(&mut app, 120, 30), "Found");
+    let found = [
+        "players", "queue", "search", "library", "players", "queue", "search", "library",
+    ];
+    assert_eq!(around(&mut app, KeyCode::Tab), found);
+}

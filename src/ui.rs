@@ -332,6 +332,28 @@ impl App {
         panels
     }
 
+    /// The panes Tab goes through, in order.
+    fn stops(&self) -> Vec<Focus> {
+        if self.layout == crate::config::Layout::Classic {
+            return vec![Focus::Players, Focus::Music, Focus::Queue, Focus::Search];
+        }
+        let at_home = self.music.page.target == crate::music::Target::Home;
+        let searching = self.content == Focus::Search;
+        let mut stops = vec![Focus::Players, Focus::Queue];
+        // With nothing open the browser is the library, which must neither be
+        // there twice nor take the place of the results on the way past.
+        if !(at_home && searching) {
+            stops.insert(1, Focus::Music);
+        }
+        if !self.results.is_empty() {
+            stops.push(Focus::Search);
+        }
+        if !at_home || searching {
+            stops.push(Focus::Library);
+        }
+        stops
+    }
+
     /// The panel the cursor of the search results is in.
     pub fn search_panel(&self) -> std::ops::Range<usize> {
         self.search_panels()
@@ -605,32 +627,14 @@ impl App {
                         return Action::None;
                     }
                 }
-                self.focus = if key.code == KeyCode::BackTab {
-                    match self.focus {
-                        Focus::Players => Focus::Search,
-                        Focus::Music => Focus::Players,
-                        Focus::Queue => Focus::Music,
-                        Focus::Search => Focus::Queue,
-                    }
+                let stops = self.stops();
+                let at = stops.iter().position(|stop| *stop == self.focus);
+                let step = if key.code == KeyCode::BackTab {
+                    stops.len() - 1
                 } else {
-                    match self.focus {
-                        Focus::Players => Focus::Music,
-                        Focus::Music => Focus::Queue,
-                        Focus::Queue => Focus::Search,
-                        Focus::Search => Focus::Players,
-                    }
+                    1
                 };
-                // The panes layout has no search pane until there is a search.
-                if self.layout == crate::config::Layout::Panes
-                    && self.focus == Focus::Search
-                    && self.results.is_empty()
-                {
-                    self.focus = if key.code == KeyCode::BackTab {
-                        Focus::Queue
-                    } else {
-                        Focus::Players
-                    };
-                }
+                self.focus = stops[(at.unwrap_or(0) + step) % stops.len()];
                 // Music and search share the right pane; the queue has its own.
                 if matches!(self.focus, Focus::Music | Focus::Search) {
                     self.content = self.focus;
@@ -645,6 +649,7 @@ impl App {
                         self.content = Focus::Music;
                     }
                     Focus::Music if !self.music.history.is_empty() => self.music.back(),
+                    Focus::Library => self.focus = self.content,
                     _ => {}
                 }
                 Action::None
@@ -664,6 +669,10 @@ impl App {
                     Focus::Queue => (&mut self.queue_cursor, self.queue.len()),
                     Focus::Search => (&mut self.search_cursor, self.results.len()),
                     Focus::Music => (&mut self.music.page.cursor, self.music.page.items.len()),
+                    Focus::Library => match self.music.library_mut() {
+                        Some(page) => (&mut page.cursor, page.items.len()),
+                        None => return Action::None,
+                    },
                 };
                 *cursor = if key.code == KeyCode::Home {
                     0
@@ -682,6 +691,13 @@ impl App {
                     self.search_cursor = self.search_cursor.clamp(panel.start, panel.end - 1);
                 }
                 Action::None
+            }
+            KeyCode::Enter if self.focus == Focus::Library => {
+                // Opening something else is what closes the page that was open.
+                self.music.home();
+                self.focus = Focus::Music;
+                self.content = Focus::Music;
+                self.key(key)
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
@@ -891,6 +907,9 @@ pub enum Focus {
     Music,
     Queue,
     Search,
+    /// The library beside an open page or the search results, in the `panes`
+    /// layout. While neither covers it, it is the page `Music` stands for.
+    Library,
 }
 
 pub struct App {
@@ -1258,6 +1277,7 @@ fn hints(app: &App) -> &'static str {
         Focus::Music if app.music.page.is_ordered_collection() => {
             "Enter open/play menu · P playback menu · H play from here · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
         }
+        Focus::Library => "Enter open · Up/Down move · Esc back to the page · Tab change pane",
         Focus::Music => {
             "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
         }
@@ -1344,7 +1364,7 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
                 "Enter play item · c clear queue",
                 "Delete remove item · Shift-J/K move item",
             ],
-            Focus::Music | Focus::Search => [
+            Focus::Music | Focus::Search | Focus::Library => [
                 "Enter open/play menu · P playback menu",
                 "A replace/add selected · a add item / choose queue",
             ],

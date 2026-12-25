@@ -400,7 +400,7 @@ fn each_kind_of_result_has_a_panel() {
     assert_eq!(app.search_cursor, 43);
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Tab);
-    assert!(app.focus == Focus::Players);
+    assert!(app.focus == Focus::Library);
 
     // A click and the wheel act on the panel under the pointer.
     send(&mut app, "artist 01", CLICK);

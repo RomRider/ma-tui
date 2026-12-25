@@ -785,6 +785,9 @@ pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
     app.key_hints = config.key_hints;
     app.layout = config.layout;
+    if app.layout == Arrangement::Classic && app.focus == crate::ui::Focus::Library {
+        app.focus = crate::ui::Focus::Music;
+    }
     app.source = config.source;
     app.track_action = config.track_action;
     app.mouse.enabled = config.mouse;

@@ -174,7 +174,7 @@ playback.
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift-Tab | Cycle players, queue, music and search panes, and in the `panes` layout the panels of the search results |
+| Tab / Shift-Tab | Cycle players, queue, music and search panes, and in the `panes` layout the library and the panels of the search results |
 | Up/Down or j/k | Move highlighted row |
 | Enter in players | Select a player without starting playback |
 | Space or p | Play/pause selected player's MA queue |

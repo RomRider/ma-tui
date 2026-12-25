@@ -240,7 +240,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     .split(area);
 
     let at_home = app.music.page.target == Target::Home;
-    let focused = app.focus == Focus::Music && at_home;
+    let focused = app.focus == Focus::Library || (app.focus == Focus::Music && at_home);
     app.mouse.add(parts[0], Spot::Pane(Pane::Library));
     app.mouse.add(parts[1], Spot::Pane(Pane::Players));
     let library = pane(frame, parts[0], palette, "Library", focused);
