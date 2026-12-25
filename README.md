@@ -96,6 +96,9 @@ callbacks or other output stream
 failures trigger up to three delayed recovery attempts, preserving the current
 volume, mute and delay while discarding buffered audio. If recovery fails,
 **F2**, then **Esc**, restarts the local speaker.
+`stream_format` (**Stream format**) says what to ask the server for first:
+`pcm16` (the default), `pcm24`, `flac` or the lossy `opus`. A playback quality
+set for the player in Music Assistant comes before it.
 The optional `output_buffer_frames` setting requests 256–8192 output frames per
 channel; omit it to keep the audio backend's default buffer size. Larger buffers
 can help underruns at the cost of added latency.

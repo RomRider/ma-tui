@@ -1,8 +1,8 @@
 use crate::{
     api::ApiClient,
     config::{
-        AlbumArt, Config, Layout as Arrangement, LibraryEntry, Source, Spectrum, TrackAction,
-        LYRICS_LEAD_MAX,
+        AlbumArt, Config, Layout as Arrangement, LibraryEntry, Source, Spectrum, StreamFormat,
+        TrackAction, LYRICS_LEAD_MAX,
     },
     mouse::{Mouse, Spot},
     theme::Palette,
@@ -29,21 +29,22 @@ pub const SPEAKER: usize = 5;
 pub const DEVICE: usize = 6;
 pub const VOLUME: usize = 7;
 pub const REMEMBER: usize = 8;
-pub const TRACK: usize = 9;
-pub const MPRIS: usize = 10;
-pub const NOTIFICATIONS: usize = 11;
-pub const ARRANGEMENT: usize = 12;
-pub const ART: usize = 13;
-pub const SPECTRUM: usize = 14;
-pub const SOURCE: usize = 15;
-pub const PANEL: usize = 16;
-pub const LYRICS: usize = 17;
-pub const TIMING: usize = 18;
-pub const HINTS: usize = 19;
-pub const MOUSE: usize = 20;
-pub const CONFIRM: usize = 21;
+pub const FORMAT: usize = 9;
+pub const TRACK: usize = 10;
+pub const MPRIS: usize = 11;
+pub const NOTIFICATIONS: usize = 12;
+pub const ARRANGEMENT: usize = 13;
+pub const ART: usize = 14;
+pub const SPECTRUM: usize = 15;
+pub const SOURCE: usize = 16;
+pub const PANEL: usize = 17;
+pub const LYRICS: usize = 18;
+pub const TIMING: usize = 19;
+pub const HINTS: usize = 20;
+pub const MOUSE: usize = 21;
+pub const CONFIRM: usize = 22;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 22;
+pub const LIBRARY: usize = 23;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -66,6 +67,7 @@ const LABELS: [&str; SAVE] = [
     "Audio output",
     "Startup volume",
     "Remember volume",
+    "Stream format",
     "Enter/double-click",
     "Media keys",
     "Notifications",
@@ -223,6 +225,16 @@ impl Settings {
                 }
             }
             REMEMBER => config.remember_volume = !config.remember_volume,
+            FORMAT => cycle(
+                &mut config.stream_format,
+                &[
+                    StreamFormat::Pcm16,
+                    StreamFormat::Pcm24,
+                    StreamFormat::Flac,
+                    StreamFormat::Opus,
+                ],
+                forward,
+            ),
             TRACK => cycle(
                 &mut config.track_action,
                 &[
@@ -386,6 +398,13 @@ impl Settings {
             },
             VOLUME => format!("{}%", config.volume),
             REMEMBER => on_off(config.remember_volume),
+            FORMAT => match config.stream_format {
+                StreamFormat::Pcm16 => "PCM 16-bit",
+                StreamFormat::Pcm24 => "PCM 24-bit",
+                StreamFormat::Flac => "FLAC",
+                StreamFormat::Opus => "Opus (lossy)",
+            }
+            .into(),
             TRACK => match config.track_action {
                 TrackAction::Menu => "open the menu",
                 TrackAction::Play => "play it",
@@ -456,6 +475,7 @@ impl Settings {
             VOLUME if self.config.remember_volume => "Only used until there is a volume to remember. Turn that off to always start with this one.",
             VOLUME => "The volume this computer starts with. Changes made while playing are not kept.",
             REMEMBER => "Start with the volume this computer was last set to, instead of the startup volume.",
+            FORMAT => "What to ask the server for first. PCM and FLAC sound the same; FLAC needs less network. 24-bit keeps all of a 24-bit track. A quality set for this player in Music Assistant comes first.",
             TRACK => "What Enter and a double-click do with a track. Playing replaces the queue; \"play from here\" also adds what follows in an album or playlist. P and a right-click always open the menu.",
             MPRIS => "Let the media keys and desktop bars control the player.",
             NOTIFICATIONS => "Show a desktop notification when the track changes. Needs media keys on.",
@@ -943,6 +963,7 @@ pub fn same_speaker(a: &Config, b: &Config) -> bool {
             config.device_id.clone(),
             config.output_buffer_frames,
             config.local_playback,
+            config.stream_format,
         )
     };
     speaker(a) == speaker(b)
@@ -1043,6 +1064,10 @@ mod tests {
         assert_eq!(change(|c| c.notifications = true), (true, false));
         assert_eq!(change(|c| c.player_name = "Desk".into()), (false, false));
         assert_eq!(change(|c| c.device_id = Some("x".into())), (false, false));
+        assert_eq!(
+            change(|c| c.stream_format = StreamFormat::Flac),
+            (false, false)
+        );
         assert_eq!(change(|c| c.server.push('x')), (false, false));
     }
 }

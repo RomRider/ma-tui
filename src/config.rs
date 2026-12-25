@@ -56,6 +56,21 @@ pub enum Source {
     Off,
 }
 
+/// What this computer asks the server to send it, where it has the choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamFormat {
+    /// Uncompressed, 16-bit first.
+    #[default]
+    Pcm16,
+    /// Uncompressed, 24-bit first.
+    Pcm24,
+    /// Losslessly compressed, 24-bit first.
+    Flac,
+    /// Lossy, for a slow network.
+    Opus,
+}
+
 /// How album art is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -140,6 +155,7 @@ pub struct Config {
     /// Requested output frames per channel; omitted to use the backend default.
     pub output_buffer_frames: Option<u32>,
     pub local_playback: bool,
+    pub stream_format: StreamFormat,
     pub volume: u8,
     /// Start with the last volume instead, once there is one.
     pub remember_volume: bool,
@@ -180,6 +196,7 @@ impl Default for Config {
             device_id: None,
             output_buffer_frames: None,
             local_playback: false,
+            stream_format: StreamFormat::default(),
             volume: 50,
             remember_volume: false,
             spectrum: Spectrum::default(),
