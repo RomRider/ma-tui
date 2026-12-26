@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.0](https://github.com/RomRider/ma-tui/compare/v2.1.0...v2.2.0) (2026-12-26)
+
+
+### Features
+
+* a big player at the top, as a setting ([#9](https://github.com/RomRider/ma-tui/issues/9)) ([29dff66](https://github.com/RomRider/ma-tui/commit/29dff6680b36f184a36846414313e50adcad8164))
+* choose the keys of the shortcuts, and ask in popups ([#7](https://github.com/RomRider/ma-tui/issues/7)) ([d73014b](https://github.com/RomRider/ma-tui/commit/d73014b89b2b7e15dde16a753f709b4471eca396))
+
 ## [2.1.0](https://github.com/RomRider/ma-tui/compare/v2.0.0...v2.1.0) (2026-12-26)
 
 
