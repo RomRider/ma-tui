@@ -117,6 +117,8 @@ struct Taking {
     keys: Vec<Key>,
     slot: usize,
     question: Vec<String>,
+    /// The answer Enter gives.
+    yes: bool,
 }
 
 pub struct Settings {
@@ -360,9 +362,16 @@ impl Settings {
     }
 
     pub fn key(&mut self, key: KeyEvent) -> Action {
-        if self.taking.is_some() {
+        if let Some(taking) = &mut self.taking {
             match key.code {
-                KeyCode::Char('y' | 'Y') | KeyCode::Enter => self.answer(true),
+                KeyCode::Left => taking.yes = true,
+                KeyCode::Right => taking.yes = false,
+                KeyCode::Tab | KeyCode::BackTab => taking.yes = !taking.yes,
+                KeyCode::Enter => {
+                    let yes = taking.yes;
+                    self.answer(yes);
+                }
+                KeyCode::Char('y' | 'Y') => self.answer(true),
                 KeyCode::Char('n' | 'N') | KeyCode::Esc => self.answer(false),
                 _ => {}
             }
@@ -549,6 +558,7 @@ impl Settings {
             keys,
             slot,
             question,
+            yes: true,
         });
     }
 
@@ -1124,12 +1134,16 @@ impl Settings {
                 ..text
             },
         );
-        let strong = Style::default()
-            .fg(palette.accent)
-            .add_modifier(Modifier::BOLD);
+        let style = |selected: bool| {
+            if selected {
+                palette.filled()
+            } else {
+                Style::default()
+            }
+        };
         let answers = [
-            ("[ Yes ]", Spot::Key(KeyCode::Enter), strong),
-            ("[ No ]", Spot::Key(KeyCode::Esc), Style::default()),
+            ("[ Yes ]", Spot::Key(KeyCode::Enter), style(taking.yes)),
+            ("[ No ]", Spot::Key(KeyCode::Esc), style(!taking.yes)),
         ];
         draw_row(frame, mouse, buttons, answers);
     }
@@ -1277,7 +1291,7 @@ impl Settings {
 
         self.draw_buttons(frame, palette, mouse, buttons, on_button);
         let (help, hint) = if self.taking.is_some() {
-            ("", "y yes · n no")
+            ("", "←/→ move · Enter choose · y yes · n no")
         } else if self.capture {
             (
                 "Press the key, with Ctrl or Alt if you like. Your terminal or desktop may keep some keys to itself.",

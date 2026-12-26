@@ -416,3 +416,26 @@ fn a_reset_asks_too_and_the_buttons_answer() {
     press(&mut app, KeyCode::Char('r'));
     assert!(!screen(&mut app, 110, 30).concat().contains("[ Yes ]"));
 }
+
+#[test]
+fn the_arrows_choose_the_answer_and_enter_gives_it() {
+    let names = |app: &App| settings(app).config.keys.names(Shortcut::Quit);
+    for (moves, expected) in [
+        (&[][..], "x"),
+        (&[KeyCode::Right][..], "q"),
+        (&[KeyCode::Right, KeyCode::Right], "q"),
+        (&[KeyCode::Right, KeyCode::Left], "x"),
+        (&[KeyCode::Tab], "q"),
+    ] {
+        let mut app = editing(Shortcut::Quit);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('x'));
+        for code in moves {
+            press(&mut app, *code);
+            assert_eq!(names(&app), "q", "only Enter answers");
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(names(&app), expected, "{moves:?}");
+        assert!(!screen(&mut app, 110, 30).concat().contains("[ Yes ]"));
+    }
+}
