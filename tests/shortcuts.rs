@@ -191,9 +191,17 @@ fn a_key_is_set_added_removed_and_reset_in_the_settings() {
     assert!(settings(&app).message.contains("Tab always"));
     press(&mut app, KeyCode::Char('x'));
     // Another shortcut has it, so nothing happens without a yes.
-    let shown = screen(&mut app, 110, 30).join("\n");
-    for text in ["x is used for \"Select a track\"", "no key left", "[ Yes ]"] {
-        assert!(shown.contains(text), "{text}\n{shown}");
+    for (width, height) in [(110, 30), (50, 16)] {
+        let shown = screen(&mut app, width, height).join("\n");
+        for text in [
+            "╭ Key already in use ",
+            "x is used for \"Select a track\".",
+            "no key left",
+            "Use it for \"Quit\" instead?",
+            "[ Yes ]  [ No ]",
+        ] {
+            assert!(shown.contains(text), "{text}\n{shown}");
+        }
     }
     assert_eq!(ctrl(&mut app, KeyCode::Char('s')), Action::None);
     assert_eq!(press(&mut app, KeyCode::Esc), Action::None);
@@ -388,6 +396,11 @@ fn a_reset_asks_too_and_the_buttons_answer() {
         ma_tui::mouse::event(app, event)
     };
     let names = |app: &App, shortcut| settings(app).config.keys.names(shortcut);
+    // All of it fits the smallest window, wrapped or not.
+    press(&mut app, KeyCode::Char('r'));
+    let shown = screen(&mut app, 50, 16).join("\n");
+    assert!(shown.contains("Use it for \"Library\" instead?"), "{shown}");
+    press(&mut app, KeyCode::Char('n'));
     // Anything but the button is a no, and does nothing else.
     for no in ["[ No ]", "General"] {
         press(&mut app, KeyCode::Char('r'));

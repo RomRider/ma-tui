@@ -15,7 +15,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Block, Clear, Paragraph, Wrap},
     Frame,
 };
 use std::path::Path;
@@ -116,7 +116,7 @@ const TABS: [(Tab, &str); 2] = [(Tab::General, "General"), (Tab::Shortcuts, "Sho
 struct Taking {
     keys: Vec<Key>,
     slot: usize,
-    question: String,
+    question: Vec<String>,
 }
 
 pub struct Settings {
@@ -176,6 +176,36 @@ fn tail(text: &str, width: usize) -> String {
         start = at;
     }
     format!("…{}", &text[start..])
+}
+
+/// How many lines `text` takes when it is wrapped between words.
+fn wrapped(text: &str, width: usize) -> usize {
+    let (mut lines, mut used) = (1, 0);
+    for word in text.split(' ') {
+        let word = crate::ui::columns(word);
+        if used > 0 && used + 1 + word > width {
+            lines += 1;
+            used = word;
+        } else {
+            used += word + usize::from(used > 0);
+        }
+    }
+    lines
+}
+
+/// Two buttons beside each other.
+fn draw_row(frame: &mut Frame, mouse: &Mouse, area: Rect, buttons: [(&str, Spot, Style); 2]) {
+    let mut x = area.x + 1;
+    for (label, spot, style) in buttons {
+        let button = Rect {
+            x,
+            width: label.len() as u16,
+            ..area
+        };
+        mouse.add(button, spot);
+        frame.render_widget(Paragraph::new(label).style(style), button);
+        x = button.right() + 2;
+    }
 }
 
 fn on_off(value: bool) -> String {
@@ -498,31 +528,27 @@ impl Settings {
             self.message = error.into();
             return;
         }
-        let taken: Vec<String> = keys
-            .iter()
-            .filter_map(|key| {
-                let owner = map.owner(*key).filter(|owner| *owner != shortcut)?;
-                let left = match new.name(owner) {
-                    Some(_) => "",
-                    None => ", which would have no key left",
-                };
-                Some(format!("{key} is used for \"{}\"{left}.", owner.label()))
-            })
-            .collect();
+        let mut question = Vec::new();
+        for key in &keys {
+            let owner = map.owner(*key).filter(|owner| *owner != shortcut);
+            if let Some(owner) = owner {
+                question.push(format!("{key} is used for \"{}\".", owner.label()));
+                if new.name(owner).is_none() {
+                    question.push("It would have no key left.".into());
+                }
+            }
+        }
         self.message.clear();
-        if taken.is_empty() {
+        if question.is_empty() {
             self.config.keys = new;
             self.slot = slot;
             return;
         }
+        question.push(format!("Use it for \"{}\" instead?", shortcut.label()));
         self.taking = Some(Taking {
             keys,
             slot,
-            question: format!(
-                "{} Use it for \"{}\" instead?",
-                taken.join(" "),
-                shortcut.label()
-            ),
+            question,
         });
     }
 
@@ -1044,28 +1070,68 @@ impl Settings {
         } else {
             Style::default()
         };
-        let mut x = area.x + 1;
-        let buttons = if self.taking.is_some() {
-            [
-                ("[ Yes ]", Spot::Key(KeyCode::Enter), strong),
-                ("[ No ]", Spot::Key(KeyCode::Esc), Style::default()),
-            ]
-        } else {
-            [
-                (save, Spot::Setting(SAVE), style),
-                ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
-            ]
+        let buttons = [
+            (save, Spot::Setting(SAVE), style),
+            ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
+        ];
+        draw_row(frame, mouse, area, buttons);
+    }
+
+    /// The question, in the middle of whatever is there.
+    fn draw_question(&self, frame: &mut Frame, palette: Palette, mouse: &Mouse, taking: &Taking) {
+        let screen = frame.area();
+        let longest = taking.question.iter().map(|line| crate::ui::columns(line));
+        // The borders and a space on both sides.
+        let width = (longest.max().unwrap_or(0) as u16 + 4).clamp(30, screen.width - 4);
+        let lines: usize = taking
+            .question
+            .iter()
+            .map(|line| wrapped(line, width as usize - 4))
+            .sum();
+        let height = (lines as u16 + 4).min(screen.height);
+        let area = Rect {
+            x: (screen.width - width) / 2,
+            y: (screen.height - height) / 2,
+            width,
+            height,
         };
-        for (label, spot, style) in buttons {
-            let button = Rect {
-                x,
-                width: label.len() as u16,
-                ..area
-            };
-            mouse.add(button, spot);
-            frame.render_widget(Paragraph::new(label).style(style), button);
-            x = button.right() + 2;
-        }
+        frame.render_widget(Clear, area);
+        frame.render_widget(
+            Block::default().style(
+                Style::default()
+                    .bg(palette.background)
+                    .fg(palette.foreground),
+            ),
+            area,
+        );
+        let inner = crate::panes::pane(frame, area, palette, "Key already in use", true);
+        let [text, _, buttons] = Layout::vertical([
+            Constraint::Min(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(inner);
+        let question: Vec<Line> = taking
+            .question
+            .iter()
+            .map(|l| Line::raw(l.as_str()))
+            .collect();
+        frame.render_widget(
+            Paragraph::new(question).wrap(Wrap { trim: false }),
+            Rect {
+                x: text.x + 1,
+                width: text.width - 2,
+                ..text
+            },
+        );
+        let strong = Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD);
+        let answers = [
+            ("[ Yes ]", Spot::Key(KeyCode::Enter), strong),
+            ("[ No ]", Spot::Key(KeyCode::Esc), Style::default()),
+        ];
+        draw_row(frame, mouse, buttons, answers);
     }
 
     /// The lines below the buttons, and the keys in the last one.
@@ -1083,14 +1149,10 @@ impl Settings {
         let dim = Style::default().fg(palette.secondary);
         // What just happened comes before what the field is for.
         let mut lines = Vec::new();
-        if let Some(taking) = &self.taking {
-            lines.push(Line::styled(taking.question.as_str(), strong));
-        } else {
-            if !self.message.is_empty() {
-                lines.push(Line::styled(self.message.as_str(), strong));
-            }
-            lines.push(Line::styled(help, dim));
+        if !self.message.is_empty() {
+            lines.push(Line::styled(self.message.as_str(), strong));
         }
+        lines.push(Line::styled(help, dim));
         frame.render_widget(
             Paragraph::new(lines).wrap(Wrap { trim: false }),
             Rect {
@@ -1233,6 +1295,9 @@ impl Settings {
             )
         };
         self.draw_text(frame, palette, [text, keys], help, hint);
+        if let Some(taking) = &self.taking {
+            self.draw_question(frame, palette, mouse, taking);
+        }
     }
 }
 
