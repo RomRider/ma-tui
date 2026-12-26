@@ -59,7 +59,8 @@ system, [build it from source](#build-from-source).
 
 ### Updates
 
-MA-TUI says so when there is a new version. To install it:
+MA-TUI names a new version at the top right of the search box. Click it to read what has
+changed. To install it:
 
 ```sh
 ma-tui update         # with Homebrew: brew upgrade ma-tui

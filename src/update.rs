@@ -95,6 +95,39 @@ pub fn notice(version: Version, origin: &Origin) -> String {
     format!("MA-TUI {version} is available · {}", origin.advice())
 }
 
+fn page(version: Version) -> String {
+    format!("https://github.com/RomRider/ma-tui/releases/tag/v{version}")
+}
+
+/// How the status begins once the page is on its way to the screen.
+pub(crate) const OPENED: &str = "Opening the release page";
+
+/// Show the page of a release in the browser, and return what to say. Must run
+/// inside the async runtime.
+pub fn open(version: Version) -> String {
+    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    // Over SSH the browser would open on the other computer, if at all.
+    let here = (set("WAYLAND_DISPLAY") || set("DISPLAY")) && !set("SSH_CONNECTION");
+    let null = std::process::Stdio::null;
+    let opened = here
+        .then(|| {
+            tokio::process::Command::new("xdg-open")
+                .arg(page(version))
+                .stdin(null())
+                .stdout(null())
+                .stderr(null())
+                // A browser that this starts stays when the terminal closes.
+                .process_group(0)
+                .spawn()
+        })
+        .is_some_and(|child| child.is_ok());
+    if opened {
+        format!("{OPENED} · {}", Origin::current().advice())
+    } else {
+        format!("See {}", page(version))
+    }
+}
+
 /// The version in the address that the latest release redirects to. That needs
 /// no API, which allows only few requests from one address.
 fn version_of(location: &str) -> Option<Version> {
@@ -186,10 +219,14 @@ impl Checker {
         })
     }
 
-    /// What to say, if there is a newer version than this one.
+    /// The latest version, if it is newer than this one.
+    pub fn newer(&self) -> Option<Version> {
+        (*self.found.borrow()).filter(|found| *found > Version::current())
+    }
+
+    /// What to say about it.
     pub fn notice(&self) -> Option<String> {
-        let version = (*self.found.borrow()).filter(|found| *found > Version::current())?;
-        Some(notice(version, &self.origin))
+        self.newer().map(|version| notice(version, &self.origin))
     }
 }
 
@@ -220,7 +257,7 @@ pub async fn run(only_check: bool) -> Result<()> {
     if !status.success() {
         bail!("MA-TUI was not updated");
     }
-    println!("What is new: https://github.com/RomRider/ma-tui/releases/tag/v{latest}");
+    println!("What is new: {}", page(latest));
     println!("A copy that is still running changes when you start it again.");
     Ok(())
 }

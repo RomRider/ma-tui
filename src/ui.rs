@@ -19,6 +19,8 @@ pub enum Action {
     OpenSettings,
     SaveSettings,
     CloseSettings,
+    /// Show the page of a newer release in the browser.
+    OpenRelease(crate::update::Version),
     Command(crate::controls::Command),
     Prompt(crate::controls::Prompt),
     Quit,
@@ -405,7 +407,7 @@ impl App {
             "Search complete ·",
             "Removed from the playlist",
             "Moved in the playlist",
-            "MA-TUI ",
+            crate::update::OPENED,
         ];
         if self.status.is_empty()
             && self
@@ -1195,6 +1197,8 @@ pub struct App {
     pub local_endpoint: Option<String>,
     /// Whether that endpoint is another running copy of MA-TUI, not this one.
     pub speaker_elsewhere: bool,
+    /// A newer version than this one, if there is one.
+    pub update: Option<crate::update::Version>,
     /// Since when local audio has been without its connection.
     pub audio_lost: Option<std::time::Instant>,
     pub content: Focus,
@@ -1328,6 +1332,7 @@ impl Default for App {
             visualizer: crate::visualizer::Meter::default(),
             local_endpoint: None,
             speaker_elsewhere: false,
+            update: None,
             queue_error: String::new(),
             audio_lost: None,
             content: Focus::Music,

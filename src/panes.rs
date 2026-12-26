@@ -143,6 +143,37 @@ fn back(app: &App, area: Rect, spot: Spot) {
     app.mouse.add(label.intersection(area), spot);
 }
 
+/// Name a newer version at the right end of the search's border, as far as
+/// there is room beside the title.
+fn draw_update(frame: &mut Frame, app: &App, area: Rect) {
+    let Some(version) = app.update else {
+        return;
+    };
+    let room = (area.width as usize).saturating_sub(ui::columns("╭ Search ─╮"));
+    let label = [
+        format!(" MA-TUI {version} is available "),
+        format!(" {version} available "),
+        format!(" {version} "),
+    ]
+    .into_iter()
+    .find(|label| ui::columns(label) < room);
+    let Some(label) = label else {
+        return;
+    };
+    let width = ui::columns(&label) as u16;
+    let place = Rect {
+        x: area.right() - 2 - width,
+        width,
+        height: 1,
+        ..area
+    };
+    let style = Style::default()
+        .fg(app.palette.accent)
+        .add_modifier(Modifier::BOLD);
+    frame.render_widget(Paragraph::new(label).style(style), place);
+    app.mouse.add(place, Spot::Update);
+}
+
 fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
     let palette = app.palette;
     // A wide window has the queue on screen anyway, and a very narrow one needs
@@ -166,6 +197,7 @@ fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
         app.mouse.add(parts[1], Spot::Queue);
     }
     let search = pane(frame, parts[0], palette, "Search", app.editing);
+    draw_update(frame, app, parts[0]);
     let dim = Style::default().fg(palette.secondary);
     let line = if app.editing {
         Line::raw(format!("{}▏", app.query))

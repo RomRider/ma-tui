@@ -385,7 +385,6 @@ async fn main() -> Result<()> {
             .flatten()
     };
     let mut updates = start_checker(&config);
-    let mut told = false;
     loop {
         let token_value = &token;
         let api = ma_tui::api::ApiClient::new(&config.server, token_value)?;
@@ -530,13 +529,10 @@ async fn main() -> Result<()> {
                     tell = false;
                     changed = true;
                 }
-                // What else there is to say comes first.
-                if !told && app.connected && app.status.is_empty() {
-                    if let Some(notice) = updates.as_ref().and_then(|updates| updates.notice()) {
-                        app.status = notice;
-                        told = true;
-                        changed = true;
-                    }
+                let newer = updates.as_ref().and_then(|updates| updates.newer());
+                if app.update != newer {
+                    app.update = newer;
+                    changed = true;
                 }
                 // That copy may have quit, or worse, since the last look.
                 if waiting.is_some_and(|last| last.elapsed() >= TAKEOVER) {
@@ -597,6 +593,7 @@ async fn main() -> Result<()> {
                 changed
             },
             |app, action| match action {
+                ui::Action::OpenRelease(version) => app.status = ma_tui::update::open(version),
                 ui::Action::OpenSettings => editor.borrow_mut().open(app),
                 ui::Action::SaveSettings => editor.borrow_mut().save(app),
                 ui::Action::CloseSettings => {

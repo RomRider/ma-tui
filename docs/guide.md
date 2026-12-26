@@ -101,7 +101,8 @@ right-click opens the menu of an item, in the queue too.
 
 The wheel moves through the list under the pointer, and changes the volume over the
 player. Click the progress bar to seek, the title to pause or resume, and the cover to
-show or hide the now playing panel. **‹ Back** in a title goes back, and the **Queue**
+show or hide the now playing panel. When there is a newer version, the search box names it;
+click that to open its release page, or to see the address when you are connected over SSH. **‹ Back** in a title goes back, and the **Queue**
 box shows or hides the queue.
 
 Hold **Shift** to select text, or set `mouse = false`.
