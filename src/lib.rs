@@ -22,6 +22,7 @@ pub mod music;
 mod now_playing;
 pub mod panes;
 pub mod playlists;
+pub mod popup;
 pub mod presentation;
 pub mod settings;
 pub mod single;

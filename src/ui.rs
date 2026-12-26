@@ -630,6 +630,9 @@ impl App {
 
     /// Pasted text never becomes shortcuts, field navigation or submission.
     pub fn paste(&mut self, text: &str) {
+        if self.quitting.is_some() {
+            return;
+        }
         if let Some(settings) = &mut self.settings {
             settings.paste(text);
         } else if let Some(menu) = &mut self.menu {
@@ -651,9 +654,27 @@ impl App {
 
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
         use crate::keys::Place;
-        use crossterm::event::KeyEventKind;
+        use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
         if key.kind == KeyEventKind::Release {
             return Action::None;
+        }
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            return Action::Quit;
+        }
+        if let Some(popup) = &mut self.quitting {
+            let answer = popup.key(key).or_else(|| {
+                // Asking again is changing one's mind.
+                let key = crate::keys::Key::of(key);
+                (self.keys.owner(key) == Some(crate::keys::Shortcut::Quit)).then_some(false)
+            });
+            if answer.is_some() {
+                self.quitting = None;
+            }
+            return if answer == Some(true) {
+                Action::Quit
+            } else {
+                Action::None
+            };
         }
         let place = if let Some(menu) = &self.menu {
             (menu.prompt.is_none() && !menu.filtering).then_some(Place::Menu)
@@ -674,12 +695,28 @@ impl App {
         self.act(key)
     }
 
+    /// Ask whether to quit, and say so if music ends with it. Leaving needs
+    /// neither the server nor a speaker.
+    fn ask_to_quit(&mut self) {
+        let own = self.local_endpoint.as_deref();
+        let playing = own
+            .filter(|_| !self.speaker_elsewhere)
+            .is_some_and(|endpoint| {
+                self.players.iter().any(|player| {
+                    player.state == "playing"
+                        && crate::presentation::matches_endpoint(player, endpoint)
+                })
+            });
+        let mut lines = vec!["Do you want to quit MA-TUI?".into()];
+        if playing {
+            lines.push("This stops the music on this computer.".into());
+        }
+        self.quitting = Some(crate::popup::Popup::new("Quit", lines));
+    }
+
     /// Act on one of the keys the shortcuts have by default.
     pub(crate) fn act(&mut self, key: crossterm::event::KeyEvent) -> Action {
         use crossterm::event::{KeyCode, KeyModifiers};
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return Action::Quit;
-        }
         if let Some(settings) = &mut self.settings {
             return settings.key(key);
         }
@@ -852,7 +889,7 @@ impl App {
         }
         match key.code {
             KeyCode::Char('q') if self.confirm_quit => {
-                self.menu = Some(crate::controls::Menu::quit(self));
+                self.ask_to_quit();
                 Action::None
             }
             KeyCode::Char('q') => Action::Quit,
@@ -1343,6 +1380,8 @@ pub struct App {
     pub panel_fits: bool,
     /// Ask before `q` quits, from configuration.
     pub confirm_quit: bool,
+    /// That question, while it is there.
+    pub quitting: Option<crate::popup::Popup>,
     /// Set while drawing when the spectrum is on screen. It is driven by the
     /// audio rather than by state changes, so it needs frames of its own; the
     /// rest of the interface still costs nothing when nothing has changed.
@@ -1428,6 +1467,7 @@ impl Default for App {
             lyrics: None,
             panel_fits: true,
             confirm_quit: false,
+            quitting: None,
             scrolling: false,
             animating: false,
         }
@@ -1480,10 +1520,18 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
                 .style(Style::default().fg(palette.accent)),
             area,
         );
+        if let Some(popup) = &app.quitting {
+            popup.draw(frame, palette, &app.mouse);
+        }
         return;
     }
     app.settle();
     crate::panes::draw(frame, app, area);
+    if let Some(popup) = &app.quitting {
+        let covered = popup.draw(frame, palette, &app.mouse);
+        // The pixels of a cover would lie on top of it.
+        app.artwork_area = app.artwork_area.filter(|art| !art.intersects(covered));
+    }
 }
 
 /// Said when that one has gone.
@@ -1569,7 +1617,8 @@ pub(crate) fn status_line(app: &App) -> String {
 /// Whether a menu, the details view or a text field has the keys, which work
 /// differently there.
 fn takes_input(app: &App) -> bool {
-    app.menu.is_some()
+    app.quitting.is_some()
+        || app.menu.is_some()
         || app.details.is_some()
         || app.music.filtering
         || app.narrowing
@@ -1579,6 +1628,9 @@ fn takes_input(app: &App) -> bool {
 /// Keys for the focused pane, with transport controls when they are active.
 /// Shortcuts are written as `Keymap::hints` reads them.
 fn hints(app: &App) -> &'static str {
+    if app.quitting.is_some() {
+        return crate::popup::HINT;
+    }
     if let Some(menu) = &app.menu {
         return if menu.prompt.is_some() {
             "Enter submit input · Esc cancel input"

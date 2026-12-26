@@ -692,23 +692,54 @@ fn q_asks_first_where_that_is_configured() {
         (KeyCode::Esc, false),
         (q, false),
     ] {
-        app.menu = None;
-        assert!(press(&mut app, q) == Action::None && app.menu.is_some());
-        assert!(screen(&mut app).concat().contains("Quit (y)"));
+        app.quitting = None;
+        assert!(press(&mut app, q) == Action::None && app.quitting.is_some());
+        let shown = screen(&mut app).concat();
+        assert!(shown.contains("╭ Quit ─") && shown.contains("[ Yes ]  [ No ]"));
         assert!((press(&mut app, answer) == Action::Quit) == quits);
-        assert!(quits || app.menu.is_none());
+        assert!(app.quitting.is_none());
+    }
+    // The arrows choose what Enter answers, and move nothing below it.
+    press(&mut app, q);
+    let cursor = app.music.page.cursor;
+    for code in [KeyCode::Right, KeyCode::Down, KeyCode::Char('j')] {
+        assert!(press(&mut app, code) == Action::None && app.quitting.is_some());
+    }
+    assert_eq!(app.music.page.cursor, cursor);
+    assert!(press(&mut app, KeyCode::Enter) == Action::None && app.quitting.is_none());
+    for no in ["[ No ]", "Library"] {
+        press(&mut app, q);
+        assert!(send(&mut app, no, CLICK) == Some(Action::None) && app.quitting.is_none());
     }
     press(&mut app, q);
-    assert!(send(&mut app, "Stay (n)", CLICK) == Some(Action::None) && app.menu.is_none());
+    assert!(send(&mut app, "[ Yes ]", CLICK) == Some(Action::Quit));
+
+    // It is there in a window too small for anything else.
     press(&mut app, q);
-    assert!(send(&mut app, "Quit (y)", CLICK) == Some(Action::Quit));
-    app.menu = None;
+    for (width, height) in [(40, 12), (12, 4), (1, 1)] {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| ma_tui::ui::draw(f, &mut app)).unwrap();
+        let shown = terminal.backend().to_string();
+        assert!(width < 40 || shown.contains("[ Yes ]"), "{shown}");
+    }
+
+    // A key of one's own works the same, and asked for again it is a no.
+    app.quitting = None;
+    let own = ma_tui::keys::Key::of(KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::NONE));
+    let shortcut = ma_tui::keys::Shortcut::Quit;
+    app.keys.set(shortcut, vec![own]).unwrap();
+    press(&mut app, KeyCode::Char('Q'));
+    assert!(app.quitting.is_some());
+    press(&mut app, KeyCode::Char('Q'));
+    assert!(app.quitting.is_none());
+    app.keys.reset(shortcut).unwrap();
 
     // Only music that plays here ends with it.
     let warns = |app: &mut App| {
         press(app, q);
-        let label = app.menu.take().unwrap().entries[0].label.clone();
-        label.contains("stops the music")
+        let lines = app.quitting.take().unwrap().lines;
+        lines.concat().contains("stops the music")
     };
     app.players[0].state = "playing".into();
     assert!(!warns(&mut app));

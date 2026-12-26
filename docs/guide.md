@@ -109,7 +109,7 @@ These are the keys MA-TUI comes with:
 | M | Open the menu of playback/player controls |
 | F2 | Settings; playback goes on |
 | r | Reload the music listing, or refresh player/queue state |
-| q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: **y** or Enter quits, **n** or Esc stays |
+| q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: Left and Right choose the answer and Enter gives it, or **y** quits and **n** or Esc stays |
 
 ## Mouse
 

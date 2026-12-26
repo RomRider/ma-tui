@@ -335,7 +335,7 @@ impl Place {
     fn keeps(self, key: Key) -> bool {
         match self {
             Self::Panes => false,
-            Self::Menu => [c('/'), c('q'), c('y'), c('Y'), c('n'), c('N')].contains(&key),
+            Self::Menu => [c('/'), c('q')].contains(&key),
             Self::Details => [c('q'), c('t'), c(' '), self::key(KeyCode::Backspace)].contains(&key),
         }
     }
