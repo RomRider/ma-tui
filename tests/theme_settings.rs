@@ -189,6 +189,7 @@ fn every_field_can_be_reached_and_seen_at_any_size() {
             "Spectrum",
             "Music source",
             "Now playing panel",
+            "small, at the bottom",
             "Lyrics in player",
             "Lyrics timing",
             "Key hints",

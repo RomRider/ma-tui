@@ -235,7 +235,8 @@ or below `$XDG_CONFIG_HOME` if that is set.
 | `spectrum` | `"braille"` | `braille`, `blocks` or `off` |
 | `source` | `"code"` | Where music comes from: two letters (`code`), the name (`column`) or `off` |
 | `now_playing` | `false` | Start with the now playing panel open |
-| `player_lyrics` | `false` | Show the line being sung in the player |
+| `player` | `"small"` | `small`: a few lines at the bottom. `big`: up to a third of the screen at the top, with a larger cover, the spectrum below the title and several lines of lyrics; from 24 lines |
+| `player_lyrics` | `false` | Show the line being sung in the player, or several in a big one |
 | `lyrics_lead_ms` | `300` | How much before its time a line is marked, in milliseconds |
 | `key_hints` | `true` | Name the keys at the bottom |
 | `library_hidden` | `[]` | Entries to leave out of the library, such as `["audiobooks", "favorite_radio"]` |

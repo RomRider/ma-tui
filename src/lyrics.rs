@@ -54,7 +54,7 @@ fn beside(app: &App) -> bool {
 }
 
 /// Whether the player is to show the line being sung. The panel has it too.
-fn in_player(app: &App) -> bool {
+pub(crate) fn in_player(app: &App) -> bool {
     app.player_lyrics && !beside(app)
 }
 

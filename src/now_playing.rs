@@ -117,7 +117,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
     covered
 }
 
-enum Lyrics {
+pub(crate) enum Lyrics {
     /// The words, or that they are on their way. That takes the same room, or
     /// the cover would change its size with every track.
     Shown,
@@ -125,7 +125,7 @@ enum Lyrics {
     Note(&'static str),
 }
 
-fn lyrics_state(app: &App) -> Lyrics {
+pub(crate) fn lyrics_state(app: &App) -> Lyrics {
     let playing = crate::chapters::playing_uri(&app.queue_details);
     match app.lyrics.as_ref().filter(|side| side.uri == playing) {
         Some(side) => match side.transcript {
@@ -138,7 +138,7 @@ fn lyrics_state(app: &App) -> Lyrics {
 }
 
 /// The words under a heading, the line being sung marked and in the middle.
-fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
+pub(crate) fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
     if area.height < 2 {
         return;
     }

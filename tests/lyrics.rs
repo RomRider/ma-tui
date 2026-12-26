@@ -640,3 +640,61 @@ fn the_player_shows_the_line_being_sung_and_the_next() {
     let shown = screen(&mut app);
     assert_eq!(shown.matches("Sung last").count(), 1, "{shown}");
 }
+
+#[test]
+fn a_big_player_is_at_the_top_with_several_lines_of_lyrics() {
+    use ma_tui::{config::PlayerSize, lyrics};
+    let drawn = |app: &mut App, width: u16, height: u16| -> Vec<String> {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|frame| ma_tui::ui::draw(frame, app)).unwrap();
+        let cells = &terminal.backend().buffer().content;
+        cells
+            .chunks(width as usize)
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+            .collect()
+    };
+    let at = |rows: &[String], text: &str| rows.iter().position(|row| row.contains(text));
+    let mut app = playing(URI, "track", 6.0);
+    app.focus = Focus::Music;
+    app.title = "Short title".into();
+    app.artist = "Someone".into();
+    app.player_lyrics = true;
+    assert!(lyrics::next(&mut app, std::time::Instant::now()).is_some());
+    let words: String = (1..=30)
+        .map(|n| format!("[00:{n:02}.00]Sung {n:02}\n"))
+        .collect();
+    answer(&mut app, URI, Ok(as_transcript(&json!([null, words]))));
+    let rows = drawn(&mut app, 120, 40);
+    assert!(at(&rows, "Short title") > at(&rows, "Library"));
+
+    app.player_size = PlayerSize::Big;
+    let rows = drawn(&mut app, 120, 40);
+    let shown = rows.join("\n");
+    assert!(at(&rows, "Short title") < at(&rows, "Search"), "{shown}");
+    // The title and the lyrics are beside each other, the buttons below both.
+    for n in 3..=9 {
+        assert!(shown.contains(&format!("Sung {n:02}")), "{n}\n{shown}");
+    }
+    assert!(at(&rows, "[Prev]") > at(&rows, "Sung 09"), "{shown}");
+    assert!(at(&rows, "[Prev]") < at(&rows, "0:06/"), "{shown}");
+    // They follow the music.
+    app.elapsed = 25.0;
+    let shown = drawn(&mut app, 120, 40).join("\n");
+    assert!(shown.contains("Sung 25") && !shown.contains("Sung 09"));
+
+    // No size breaks it, and without the room it is the small one.
+    for (width, height) in [(50, 16), (60, 24), (90, 23), (100, 24), (200, 60)] {
+        let rows = drawn(&mut app, width, height);
+        let shown = rows.join("\n");
+        assert_eq!(at(&rows, "Short title"), Some(1), "{shown}");
+        assert!(shown.contains("0:25/"), "{shown}");
+    }
+    // The panel has the lyrics instead of the player, not as well.
+    key(&mut app, KeyCode::Char('L'));
+    let shown = drawn(&mut app, 200, 60).join("\n");
+    assert_eq!(shown.matches("Sung 25").count(), 1, "{shown}");
+    key(&mut app, KeyCode::Char('L'));
+    app.player_lyrics = false;
+    assert!(!drawn(&mut app, 200, 60).join("\n").contains("Sung"));
+}

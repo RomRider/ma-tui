@@ -44,6 +44,17 @@ pub enum Source {
     Off,
 }
 
+/// How much room the player takes, and where.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerSize {
+    /// A few lines at the bottom.
+    #[default]
+    Small,
+    /// Up to a third of the screen at the top, with several lines of lyrics.
+    Big,
+}
+
 /// What this computer asks the server to send it, where it has the choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -159,7 +170,9 @@ pub struct Config {
     pub key_hints: bool,
     /// Start with the now playing panel open.
     pub now_playing: bool,
-    /// Show the line being sung in the player.
+    pub player: PlayerSize,
+    /// Show the lyrics in the player: the line being sung, or more of them in a
+    /// big one.
     pub player_lyrics: bool,
     /// How much before its time a line of lyrics is marked. One that changes
     /// just as it is sung seems late.
@@ -202,6 +215,7 @@ impl Default for Config {
             source: Source::default(),
             key_hints: true,
             now_playing: false,
+            player: PlayerSize::default(),
             player_lyrics: false,
             lyrics_lead_ms: 300,
             confirm_quit: false,
