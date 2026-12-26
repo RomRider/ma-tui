@@ -1,0 +1,62 @@
+# The archives of a release, one for each kind of machine. Pull requests that
+# change how they are made try it too; what those build is not published.
+name: Pack
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/pack.yml
+      - packaging/**
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Build for ${{ matrix.machine }}
+    strategy:
+      matrix:
+        include:
+          - machine: x86_64
+            runner: ubuntu-24.04
+          - machine: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # An older system, so that the program also starts on one.
+    container: debian:bookworm
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            build-essential ca-certificates curl git libasound2-dev pkg-config python3
+
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: rust-docs
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # The checkout belongs to another user than the container's.
+      - name: Pack
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 packaging/fork_release.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.machine }}
+          path: dist/release/
+          if-no-files-found: error

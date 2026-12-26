@@ -142,6 +142,18 @@ class BuildInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'x86-64 ELF'):
             build_input.select_build_input(self.root)
 
+    def test_executable_must_be_for_the_machine_that_packs_it(self):
+        binary = self.root / 'executable'
+        for machine, number, other in [('x86_64', 62, 'aarch64'), ('aarch64', 183, 'x86_64')]:
+            content = bytearray(self.binary)
+            content[18:20] = number.to_bytes(2, 'little')
+            binary.write_bytes(content)
+            binary.chmod(0o755)
+            with patch.object(build_input, 'command', return_value='ma-tui 0.9.3'):
+                build_input.validate_binary(self.root, binary, '0.9.3', machine)
+                with self.assertRaisesRegex(ValueError, 'ELF'):
+                    build_input.validate_binary(self.root, binary, '0.9.3', other)
+
     def test_binary_reported_version_must_match_manifest(self):
         real_command = self.command
         def wrong_version(root, *args):

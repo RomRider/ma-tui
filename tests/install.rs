@@ -5,6 +5,9 @@ use std::{
     process::{Command, Output},
 };
 
+#[cfg(target_arch = "aarch64")]
+const NAME: &str = "ma-tui-v9.8.7-linux-aarch64";
+#[cfg(not(target_arch = "aarch64"))]
 const NAME: &str = "ma-tui-v9.8.7-linux-x86_64";
 /// Serves the files beside it, and says where the latest release leads.
 const CURL: &str = r#"#!/bin/sh
@@ -89,7 +92,10 @@ impl Fixture {
 const WORKS: &str = "#!/bin/sh\necho ma-tui 9.8.7\n";
 
 #[test]
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 fn the_latest_release_takes_the_place_of_the_old_one() {
     let fixture = Fixture::new(WORKS);
     let output = fixture.install();
@@ -103,7 +109,10 @@ fn the_latest_release_takes_the_place_of_the_old_one() {
 }
 
 #[test]
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 fn a_damaged_download_changes_nothing() {
     let fixture = Fixture::new(WORKS);
     let archive = fixture.0.join(format!("{NAME}.tar.gz"));
@@ -118,7 +127,10 @@ fn a_damaged_download_changes_nothing() {
 }
 
 #[test]
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 fn a_program_that_does_not_start_here_changes_nothing() {
     let fixture = Fixture::new("#!/bin/sh\necho GLIBC_9.9 not found >&2\nexit 1\n");
     fixture.assert_untouched(&fixture.install(), "does not start");

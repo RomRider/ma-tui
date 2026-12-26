@@ -6,6 +6,7 @@ and its SHA256SUMS to dist/release. The packages of the original project carry
 its names and ids, so none of them is built here.
 """
 import hashlib
+import platform
 import sys
 import tarfile
 import tomllib
@@ -14,8 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'packaging/arch'))
 import stage
+from build_input import MACHINES
 
-INSTALL = """MA-TUI {version} for Linux x86-64, https://github.com/RomRider/ma-tui
+INSTALL = """MA-TUI {version} for Linux on {machine}, https://github.com/RomRider/ma-tui
 
 Needs glibc {glibc} or later, ALSA (libasound.so.2) and, to keep the login, secret-tool
 from libsecret. For sound through PipeWire: pipewire-alsa.
@@ -28,15 +30,16 @@ from libsecret. For sound through PipeWire: pipewire-alsa.
 
 
 def main():
-    stage.stage()
+    machine = platform.machine()
+    stage.stage(machine)
     version = tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
     glibc = next(line for line in (stage.STAGE / 'INSTALL.txt').read_text().splitlines()
                  if 'glibc >=' in line).split('>=')[1].split(',')[0].strip()
     install = stage.STAGE / 'INSTALL-fork.txt'
-    install.write_text(INSTALL.format(version=version, glibc=glibc))
+    install.write_text(INSTALL.format(version=version, glibc=glibc, machine=MACHINES[machine][1]))
     out = ROOT / 'dist/release'
     out.mkdir(parents=True, exist_ok=True)
-    name = f'ma-tui-v{version}-linux-x86_64'
+    name = f'ma-tui-v{version}-linux-{machine}'
     archive = out / f'{name}.tar.gz'
 
     def owned_by_root(info):
