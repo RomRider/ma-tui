@@ -24,10 +24,10 @@ curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh
 ```
 
 This downloads the latest release, checks it and puts it in `~/.local/bin`, with an entry in
-the menu of your desktop. It is for x86-64 with glibc 2.34 or later: Debian 12,
-Ubuntu 22.04, Fedora 35 or newer. You can [read the script](install.sh) first.
+the menu of your desktop. It is for x86-64 and ARM64, such as a Raspberry Pi with a
+64-bit system, with glibc 2.34 or later: Debian 12, Ubuntu 22.04, Fedora 35 or newer. You can [read the script](install.sh) first.
 
-Or with [Homebrew](https://brew.sh), also on Linux with x86-64:
+Or with [Homebrew](https://brew.sh), also on Linux:
 
 ```sh
 brew install romrider/tap/ma-tui
@@ -39,14 +39,14 @@ Also install `secret-tool`, which keeps your login in the desktop keyring. It is
 <details>
 <summary>Install it by hand</summary>
 
-Download the `.tar.gz` archive and `SHA256SUMS` from the
+Download the `.tar.gz` archive for your machine (`x86_64`, or `aarch64` for ARM64) and `SHA256SUMS` from the
 [latest release](https://github.com/RomRider/ma-tui/releases/latest). Then, in the
 download folder:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-tar xf ma-tui-*-linux-x86_64.tar.gz
-cd ma-tui-*-linux-x86_64
+tar xf ma-tui-*-linux-*.tar.gz
+cd ma-tui-*-linux-*/
 install -Dm755 ma-tui ~/.local/bin/ma-tui
 install -Dm644 ma-tui.desktop ~/.local/share/applications/ma-tui.desktop
 install -Dm644 ma-tui.svg ~/.local/share/icons/hicolor/scalable/apps/ma-tui.svg

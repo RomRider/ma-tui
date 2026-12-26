@@ -25,20 +25,19 @@ def command(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True)
 
 
-def stage():
-    build_input = select_build_input(ROOT)
+def stage(machine='x86_64'):
+    build_input = select_build_input(ROOT, machine)
     binary = build_input.binary
     version = tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
     assert re.fullmatch(r'\d+\.\d+\.\d+(?:-beta\.\d+)?', version), version
     pkgver = version.replace('-', '')
-    package = f'ma-tui-{pkgver}-1-x86_64.pkg.tar.zst'
+    package = f'ma-tui-{pkgver}-1-{machine}.pkg.tar.zst'
     assert command(str(binary), '--version').strip() == f'ma-tui {version}'
-    assert 'Advanced Micro Devices X86-64' in command('readelf', '-h', str(binary))
     versions = re.findall(r'GLIBC_(\d+)\.(\d+)', command('readelf', '--version-info', str(binary)))
     glibc = '.'.join(map(str, max(tuple(map(int, v)) for v in versions)))
     metadata = json.loads(command('cargo', 'metadata', '--offline', '--locked',
                                   '--format-version', '1', '--filter-platform',
-                                  'x86_64-unknown-linux-gnu'))
+                                  f'{machine}-unknown-linux-gnu'))
     packages = sorted((p for p in metadata['packages'] if p['source']),
                       key=lambda p: (p['name'], p['version']))
     assert any(p['name'] == 'sendspin' and p['version'] == '0.4.0' for p in packages)
@@ -87,7 +86,7 @@ def stage():
     sources = ['ma-tui', 'ma-tui.desktop', 'ma-tui.svg', 'README.md', 'audio-troubleshooting.md', 'INSTALL.txt', 'THIRD-PARTY-NOTICES.tar.gz', 'DEVELOPMENT-STATUS', 'LICENSE']
     sums = ' '.join("'" + hashlib.sha256((STAGE / name).read_bytes()).hexdigest() + "'" for name in sources)
     template = (ROOT / 'packaging/arch/PKGBUILD.in').read_text()
-    (STAGE / 'PKGBUILD').write_text(template.replace('@GLIBC@', glibc).replace('@PKGVER@', pkgver).replace('@SHA256SUMS@', sums))
+    (STAGE / 'PKGBUILD').write_text(template.replace("arch=('x86_64')", f"arch=('{machine}')").replace('@GLIBC@', glibc).replace('@PKGVER@', pkgver).replace('@SHA256SUMS@', sums))
     for name in ['terminal_smoke.py', 'connected_smoke.py']:
         shutil.copyfile(ROOT / 'tests' / name, STAGE / name)
     print(f'Staged {len(inventory)} dependency notice sets; glibc >= {glibc}; {STAGE}')

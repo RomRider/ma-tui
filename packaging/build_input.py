@@ -14,6 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TARGET = 'x86_64-unknown-linux-gnu'
+# The machines a release can be packed on, with the number and the name that
+# ELF has for each. The packages of the original project are x86-64 only.
+MACHINES = {'x86_64': (62, 'x86-64'), 'aarch64': (183, 'ARM64')}
 CI_FIELDS = {
     'version', 'commit', 'source_tree', 'target', 'build_machine', 'rustc',
     'cargo', 'cargo_lock_sha256', 'binary_sha256', 'repository', 'run_id',
@@ -38,12 +41,13 @@ def regular_file(path):
     require(path.is_file() and not path.is_symlink(), f'Missing or unsafe build file: {path.name}')
 
 
-def validate_binary(root, binary, version):
+def validate_binary(root, binary, version, machine='x86_64'):
     regular_file(binary)
     header = binary.read_bytes()[:64]
+    number, name = MACHINES[machine]
     require(len(header) == 64 and header[:6] == b'\x7fELF\x02\x01'
-            and int.from_bytes(header[18:20], 'little') == 62,
-            'Build executable must be a little-endian x86-64 ELF binary')
+            and int.from_bytes(header[18:20], 'little') == number,
+            f'Build executable must be a little-endian {name} ELF binary')
     require(os.access(binary, os.X_OK),
             'Build executable is not executable; extract the CI tar archive with file modes preserved')
     require(command(root, str(binary), '--version') == f'ma-tui {version}',
@@ -99,14 +103,14 @@ class BuildInput:
                 'Staged build provenance does not match the selected build input; run stage.py again')
 
 
-def select_build_input(root):
+def select_build_input(root, machine='x86_64'):
     root = Path(root).resolve()
     version = tomllib.loads((root / 'Cargo.toml').read_text())['package']['version']
     identity = {
         'version': version,
         'commit': command(root, 'git', 'rev-parse', 'HEAD'),
         'source_tree': command(root, 'git', 'rev-parse', 'HEAD^{tree}'),
-        'target': TARGET,
+        'target': f'{machine}-unknown-linux-gnu',
         'cargo_lock_sha256': sha256(root / 'Cargo.lock'),
     }
     ci_directory = os.environ.get('MA_TUI_CI_BUILD')
@@ -131,7 +135,7 @@ def select_build_input(root):
         metadata['build_origin'] = origin
     else:
         binary = root / 'target/release/ma-tui'
-        validate_binary(root, binary, version)
+        validate_binary(root, binary, version, machine)
         runtime = Path(command(root, 'rustc', '--print', 'sysroot')) / 'share/doc/rust'
         validate_runtime_notices(runtime)
         metadata = {

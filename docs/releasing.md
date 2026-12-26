@@ -9,8 +9,9 @@ checks and then updates one pull request with the next version, `Cargo.toml`,
 `BREAKING CHANGE:` footer the first. Other kinds make no release. A
 `Release-As: x.y.z` footer sets the version by hand.
 
-Merging that pull request makes the release. The program is built on Debian 12 and
-packed by `packaging/fork_release.py`; the release stays a draft until its files
+Merging that pull request makes the release. `pack.yml` builds the program on
+Debian 12, for x86-64 and ARM64, and packs it with `packaging/fork_release.py`; pull
+requests that change the packing run that too. The release stays a draft until its files
 are there. If a job fails, run the failed ones again.
 
 `install.sh` and `ma-tui update`, which has that script built in, download from the

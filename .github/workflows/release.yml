@@ -32,43 +32,11 @@ jobs:
           target-branch: personal
 
   build:
-    name: Build
     needs: plan
     if: needs.plan.outputs.created == 'true'
-    runs-on: ubuntu-24.04
-    # An older system, so that the program also starts on one.
-    container: debian:bookworm
-    steps:
-      - name: Install build tools
-        run: |
-          apt-get update
-          apt-get install --yes --no-install-recommends \
-            build-essential ca-certificates curl git libasound2-dev pkg-config python3
-
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          components: rust-docs
-
-      - name: Build
-        run: cargo build --release --locked
-
-      # The checkout belongs to another user than the container's.
-      - name: Pack
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 packaging/fork_release.py
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: dist/release/
-          if-no-files-found: error
+    uses: ./.github/workflows/pack.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
 
   publish:
     name: Publish
@@ -79,8 +47,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
-          path: release
+          pattern: release-*
+          path: parts
+
+      - name: Put the builds together
+        run: |
+          mkdir release
+          cp parts/*/*.tar.gz release/
+          cat parts/*/SHA256SUMS > release/SHA256SUMS
+          test "$(wc -l < release/SHA256SUMS)" -eq 2
 
       # A draft until here, so that nobody finds a release without its files.
       - name: Add the files and publish

@@ -22,8 +22,11 @@ get() {
 
 # All of it is in a function, so that half a download does nothing.
 main() {
-    [ "$(uname -s) $(uname -m)" = "Linux x86_64" ] ||
-        fail "there is only a build for Linux on x86-64; see the README to build it yourself"
+    case "$(uname -s) $(uname -m)" in
+    "Linux x86_64") machine=x86_64 ;;
+    "Linux aarch64") machine=aarch64 ;;
+    *) fail "there are only builds for Linux on x86-64 and ARM64; see the README to build it yourself" ;;
+    esac
     for tool in curl tar gzip sha256sum install; do
         command -v "$tool" >/dev/null || fail "$tool is needed"
     done
@@ -40,7 +43,7 @@ main() {
     '' | *[!0-9.]*) fail "no such version: $version" ;;
     esac
 
-    name=ma-tui-v$version-linux-x86_64
+    name=ma-tui-v$version-linux-$machine
     work=$(mktemp -d)
     new=
     trap 'rm -rf "$work"; [ -z "$new" ] || rm -f "$new"' EXIT
@@ -48,7 +51,7 @@ main() {
 
     echo "Downloading MA-TUI $version"
     get -o "$work/$name.tar.gz" "$releases/download/v$version/$name.tar.gz" ||
-        fail "the download failed"
+        fail "the download failed; version $version may have no build for $machine"
     get -o "$work/SHA256SUMS" "$releases/download/v$version/SHA256SUMS" ||
         fail "the download failed"
     # Only the line of this file, and there has to be one.
