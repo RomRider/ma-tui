@@ -702,7 +702,33 @@ fn queue_clear_requires_the_focused_active_queue_and_available_speaker() {
         name: "clear",
         args: json!({}),
     });
-    assert_eq!(app.key(search_key(KeyCode::Char('c'))), clear);
+    // It asks, and Enter alone clears nothing.
+    let ask = |app: &mut ui::App| {
+        assert_eq!(app.key(search_key(KeyCode::Char('c'))), ui::Action::None);
+        assert!(app.asking.is_some());
+    };
+    ask(&mut app);
+    assert_eq!(app.key(search_key(KeyCode::Enter)), ui::Action::None);
+    assert!(app.asking.is_none());
+    ask(&mut app);
+    assert_eq!(app.key(search_key(KeyCode::Char('y'))), clear);
+    // The answer is about the player it was asked for.
+    ask(&mut app);
+    app.selected_id = Some("other".into());
+    assert_eq!(app.key(search_key(KeyCode::Char('y'))), ui::Action::None);
+    assert!(app.status.contains("has changed"));
+    app.selected_id = Some("speaker".into());
+    // The controls ask the same.
+    app.key(search_key(KeyCode::Char('M')));
+    let menu = app.menu.as_mut().unwrap();
+    let entry = menu
+        .entries
+        .iter()
+        .position(|e| e.label.starts_with("Clear queue"));
+    menu.cursor = entry.unwrap();
+    assert_eq!(app.key(search_key(KeyCode::Enter)), ui::Action::None);
+    assert!(app.menu.is_none() && app.asking.is_some());
+    assert_eq!(app.key(search_key(KeyCode::Char('y'))), clear);
     app.focus = ui::Focus::Music;
     assert_eq!(app.key(search_key(KeyCode::Char('c'))), ui::Action::None);
     app.focus = ui::Focus::Queue;

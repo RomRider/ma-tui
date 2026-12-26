@@ -692,24 +692,24 @@ fn q_asks_first_where_that_is_configured() {
         (KeyCode::Esc, false),
         (q, false),
     ] {
-        app.quitting = None;
-        assert!(press(&mut app, q) == Action::None && app.quitting.is_some());
+        app.asking = None;
+        assert!(press(&mut app, q) == Action::None && app.asking.is_some());
         let shown = screen(&mut app).concat();
         assert!(shown.contains("╭ Quit ─") && shown.contains("[ Yes ]  [ No ]"));
         assert!((press(&mut app, answer) == Action::Quit) == quits);
-        assert!(app.quitting.is_none());
+        assert!(app.asking.is_none());
     }
     // The arrows choose what Enter answers, and move nothing below it.
     press(&mut app, q);
     let cursor = app.music.page.cursor;
     for code in [KeyCode::Right, KeyCode::Down, KeyCode::Char('j')] {
-        assert!(press(&mut app, code) == Action::None && app.quitting.is_some());
+        assert!(press(&mut app, code) == Action::None && app.asking.is_some());
     }
     assert_eq!(app.music.page.cursor, cursor);
-    assert!(press(&mut app, KeyCode::Enter) == Action::None && app.quitting.is_none());
+    assert!(press(&mut app, KeyCode::Enter) == Action::None && app.asking.is_none());
     for no in ["[ No ]", "Library"] {
         press(&mut app, q);
-        assert!(send(&mut app, no, CLICK) == Some(Action::None) && app.quitting.is_none());
+        assert!(send(&mut app, no, CLICK) == Some(Action::None) && app.asking.is_none());
     }
     press(&mut app, q);
     assert!(send(&mut app, "[ Yes ]", CLICK) == Some(Action::Quit));
@@ -725,20 +725,20 @@ fn q_asks_first_where_that_is_configured() {
     }
 
     // A key of one's own works the same, and asked for again it is a no.
-    app.quitting = None;
+    app.asking = None;
     let own = ma_tui::keys::Key::of(KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::NONE));
     let shortcut = ma_tui::keys::Shortcut::Quit;
     app.keys.set(shortcut, vec![own]).unwrap();
     press(&mut app, KeyCode::Char('Q'));
-    assert!(app.quitting.is_some());
+    assert!(app.asking.is_some());
     press(&mut app, KeyCode::Char('Q'));
-    assert!(app.quitting.is_none());
+    assert!(app.asking.is_none());
     app.keys.reset(shortcut).unwrap();
 
     // Only music that plays here ends with it.
     let warns = |app: &mut App| {
         press(app, q);
-        let lines = app.quitting.take().unwrap().lines;
+        let lines = app.asking.take().unwrap().popup.lines;
         lines.concat().contains("stops the music")
     };
     app.players[0].state = "playing".into();

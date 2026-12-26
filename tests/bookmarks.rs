@@ -203,22 +203,22 @@ fn choosing_a_bookmark_goes_there_unless_another_item_plays() {
 }
 
 #[test]
-fn removing_asks_first_and_starts_on_cancel() {
+fn removing_asks_first_and_starts_on_no() {
     let mut app = app("audiobook");
     let ask = |app: &mut App| {
         list(app, Ok(two()));
         assert_eq!(choose(app, "Remove 0:31 · A place…"), Action::None);
-        let menu = app.menu.as_ref().expect("a question");
-        assert_eq!(menu.title, "Remove bookmark 0:31 · A place?");
-        assert_eq!(labels(menu), ["Cancel", "Remove it"]);
+        assert!(app.menu.is_none());
+        let asking = app.asking.as_ref().expect("a question");
+        assert_eq!(asking.popup.lines, ["Remove bookmark 0:31 · A place?"]);
     };
     ask(&mut app);
     assert_eq!(key(&mut app, KeyCode::Enter), Action::None);
-    assert!(app.menu.is_none());
+    assert!(app.asking.is_none());
     ask(&mut app);
     assert_eq!(key(&mut app, KeyCode::Esc), Action::None);
     ask(&mut app);
-    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Left);
     assert_eq!(
         key(&mut app, KeyCode::Enter),
         Action::RemoveBookmark {

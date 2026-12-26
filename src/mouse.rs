@@ -181,17 +181,12 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
         };
     }
     let (column, row) = (event.column, event.row);
-    if app.quitting.is_some() {
+    if app.asking.is_some() {
         if event.kind != MouseEventKind::Down(MouseButton::Left) {
             return None;
         }
-        app.quitting = None;
         let spot = app.mouse.at(column, row, |_| true).map(|(_, spot)| spot);
-        return Some(if crate::popup::Popup::click(spot) {
-            Action::Quit
-        } else {
-            Action::None
-        });
+        return Some(app.answer(crate::popup::Popup::click(spot)));
     }
     match event.kind {
         MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {

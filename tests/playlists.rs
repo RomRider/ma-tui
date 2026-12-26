@@ -97,7 +97,7 @@ fn moving_uses_the_servers_positions_and_the_highlight_follows() {
     assert_eq!(key(&mut app, KeyCode::Char('J')), Action::None);
     assert!(app.status.contains("not finished"));
     assert_eq!(key(&mut app, KeyCode::Delete), Action::None);
-    assert!(app.menu.is_none());
+    assert!(app.menu.is_none() && app.asking.is_none());
 
     assert!(matches!(
         answer(&mut app, Change::MoveTo(4), Ok(())),
@@ -129,7 +129,7 @@ fn the_ends_and_older_servers_are_told_apart() {
         assert!(app.status.contains("2.11"), "{}", app.status);
         // Removing works there too.
         key(&mut app, KeyCode::Delete);
-        assert!(app.menu.take().is_some());
+        assert!(app.asking.take().is_some());
     }
 }
 
@@ -139,15 +139,14 @@ fn removing_asks_first_and_keeps_the_highlight_in_place() {
     app.music.page.cursor = 1;
     assert_eq!(key(&mut app, KeyCode::Delete), Action::None);
     assert_eq!(
-        app.menu.as_ref().unwrap().title,
-        "Remove Track b from this playlist?"
+        app.asking.as_ref().unwrap().popup.lines,
+        ["Remove Track b from this playlist?"]
     );
-    assert_eq!(labels(&app), ["Cancel", "Remove it"]);
     assert_eq!(key(&mut app, KeyCode::Enter), Action::None);
-    assert!(app.menu.is_none() && !app.music.editing);
+    assert!(app.asking.is_none() && !app.music.editing);
 
     key(&mut app, KeyCode::Delete);
-    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Left);
     assert_eq!(key(&mut app, KeyCode::Enter), edit(2, "b", Change::Remove));
     assert!(app.music.editing);
     assert!(answer(&mut app, Change::Remove, Ok(())).is_some());
@@ -174,7 +173,7 @@ fn the_tracks_menu_offers_only_what_can_work() {
     app.schema = Some(65);
     assert_eq!(menu(&mut app, 1), [remove]);
     assert_eq!(choose(&mut app, remove), Action::None);
-    assert_eq!(labels(&app), ["Cancel", "Remove it"]);
+    assert!(app.menu.is_none() && app.asking.take().is_some());
     app.schema = Some(SCHEMA);
     menu(&mut app, 1);
     assert_eq!(choose(&mut app, "Move up"), edit(2, "b", Change::MoveTo(1)));
@@ -194,7 +193,7 @@ fn other_lists_cannot_be_edited() {
         app.music.page.cursor = 1;
         for code in [KeyCode::Delete, KeyCode::Char('J'), KeyCode::Char('K')] {
             assert_eq!(key(&mut app, code), Action::None, "{collection}");
-            assert!(app.menu.is_none(), "{collection}");
+            assert!(app.menu.is_none() && app.asking.is_none(), "{collection}");
         }
         let media = app.music.page.items[1].clone();
         ma_tui::music::choose(&mut app, &media);

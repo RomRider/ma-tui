@@ -6,6 +6,7 @@ use crate::{
     },
     keys::{self, Key, Shortcut},
     mouse::{Mouse, Spot},
+    popup::Popup,
     theme::Palette,
     ui::{Action, App},
 };
@@ -116,7 +117,7 @@ const TABS: [(Tab, &str); 2] = [(Tab::General, "General"), (Tab::Shortcuts, "Sho
 struct Taking {
     keys: Vec<Key>,
     slot: usize,
-    popup: crate::popup::Popup,
+    popup: Popup,
 }
 
 pub struct Settings {
@@ -140,6 +141,10 @@ pub struct Settings {
     capture: bool,
     /// What waits for a yes, because it takes keys from other shortcuts.
     taking: Option<Taking>,
+    /// Asks whether to leave without saving.
+    leaving: Option<Popup>,
+    /// The configuration as it was when the settings were opened.
+    opened: String,
     /// The first line of the shortcuts on screen, so that a click does not
     /// move them.
     scroll: std::cell::Cell<usize>,
@@ -196,7 +201,7 @@ impl Settings {
     }
 
     pub fn paste(&mut self, text: &str) {
-        if self.busy || self.tab != Tab::General {
+        if self.busy || self.leaving.is_some() || self.tab != Tab::General {
             return;
         }
         let Some(value) = self.text() else {
@@ -209,6 +214,7 @@ impl Settings {
 
     pub fn new(config: Config) -> Self {
         Self {
+            opened: toml::to_string(&config).unwrap_or_default(),
             config,
             username: String::new(),
             password: String::new(),
@@ -223,6 +229,7 @@ impl Settings {
             slot: 0,
             capture: false,
             taking: None,
+            leaving: None,
             scroll: Default::default(),
         }
     }
@@ -330,6 +337,12 @@ impl Settings {
     }
 
     pub fn key(&mut self, key: KeyEvent) -> Action {
+        if let Some(popup) = &mut self.leaving {
+            return match popup.key(key) {
+                Some(yes) => self.left(yes),
+                None => Action::None,
+            };
+        }
         if let Some(taking) = &mut self.taking {
             if let Some(yes) = taking.popup.key(key) {
                 self.answer(yes);
@@ -341,7 +354,7 @@ impl Settings {
             return Action::None;
         }
         if key.code == KeyCode::Esc {
-            return Action::CloseSettings;
+            return self.leave();
         }
         if self.busy {
             return Action::None;
@@ -397,6 +410,37 @@ impl Settings {
         let count = starts.len() + 1;
         let to = (at + if forward { 1 } else { count - 1 }) % count;
         self.field = starts.get(to).copied().unwrap_or(SAVE);
+    }
+
+    /// Whether anything would be lost by closing.
+    fn changed(&self) -> bool {
+        let typed = [&self.username, &self.password, &self.token];
+        typed.iter().any(|text| !text.is_empty())
+            || toml::to_string(&self.config).unwrap_or_default() != self.opened
+    }
+
+    /// Close, but ask first if that loses something.
+    fn leave(&mut self) -> Action {
+        if !self.changed() {
+            return Action::CloseSettings;
+        }
+        self.leaving = Some(Popup::careful(
+            "Unsaved changes",
+            vec![
+                "Your changes are not saved.".into(),
+                "Leave the settings and lose them?".into(),
+            ],
+        ));
+        Action::None
+    }
+
+    fn left(&mut self, yes: bool) -> Action {
+        self.leaving = None;
+        if yes {
+            Action::CloseSettings
+        } else {
+            Action::None
+        }
     }
 
     fn show_tab(&mut self, tab: Tab) {
@@ -516,7 +560,7 @@ impl Settings {
         self.taking = Some(Taking {
             keys,
             slot,
-            popup: crate::popup::Popup::new("Key already in use", question),
+            popup: Popup::new("Key already in use", question),
         });
     }
 
@@ -552,7 +596,7 @@ impl Settings {
     }
 
     pub fn wheel(&mut self, up: bool) -> Option<Action> {
-        if self.busy || self.capture || self.taking.is_some() {
+        if self.busy || self.capture || self.taking.is_some() || self.leaving.is_some() {
             return None;
         }
         self.shortcut = if up {
@@ -574,15 +618,18 @@ impl Settings {
     /// Act on a click. The wheel changes the choice under the pointer, but
     /// only of the selected field, so passing over the form alters nothing.
     pub fn mouse(&mut self, spot: Spot, wheel: bool) -> Option<Action> {
+        if self.leaving.is_some() {
+            return (!wheel).then(|| self.left(Popup::click(Some(spot))));
+        }
         if self.taking.is_some() {
             if wheel {
                 return None;
             }
-            self.answer(crate::popup::Popup::click(Some(spot)));
+            self.answer(Popup::click(Some(spot)));
             return Some(Action::None);
         }
         if spot == Spot::Key(KeyCode::Esc) && !wheel {
-            return Some(Action::CloseSettings);
+            return Some(self.leave());
         }
         if self.busy {
             return None;
@@ -869,6 +916,14 @@ impl Settings {
     }
 
     pub fn draw(&self, frame: &mut Frame, palette: Palette, mouse: &Mouse) {
+        self.draw_form(frame, palette, mouse);
+        let taking = self.taking.as_ref().map(|taking| &taking.popup);
+        if let Some(popup) = self.leaving.as_ref().or(taking) {
+            popup.draw(frame, palette, mouse);
+        }
+    }
+
+    fn draw_form(&self, frame: &mut Frame, palette: Palette, mouse: &Mouse) {
         let area = frame.area();
         frame.render_widget(
             Block::default().style(
@@ -1053,6 +1108,11 @@ impl Settings {
         help: &str,
         hint: &str,
     ) {
+        let hint = if self.leaving.is_some() || self.taking.is_some() {
+            crate::popup::HINT
+        } else {
+            hint
+        };
         let strong = Style::default()
             .fg(palette.accent)
             .add_modifier(Modifier::BOLD);
@@ -1205,9 +1265,6 @@ impl Settings {
             )
         };
         self.draw_text(frame, palette, [text, keys], help, hint);
-        if let Some(taking) = &self.taking {
-            taking.popup.draw(frame, palette, mouse);
-        }
     }
 }
 

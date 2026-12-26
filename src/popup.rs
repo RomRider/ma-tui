@@ -33,6 +33,14 @@ impl Popup {
         }
     }
 
+    /// One about something that would be lost: Enter alone changes nothing.
+    pub(crate) fn careful(title: &'static str, lines: Vec<String>) -> Self {
+        Self {
+            yes: false,
+            ..Self::new(title, lines)
+        }
+    }
+
     /// The answer, once a key gives one.
     pub(crate) fn key(&mut self, key: KeyEvent) -> Option<bool> {
         match key.code {

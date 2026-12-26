@@ -303,7 +303,8 @@ fn the_tabs_and_shortcuts_take_clicks() {
     click(&mut app, "Players");
     press(&mut app, KeyCode::Char('D'));
     assert_eq!(settings(&app).config.keys.names(Shortcut::Players), "D");
-    assert_eq!(click(&mut app, "Cancel"), Some(Action::CloseSettings));
+    assert_eq!(click(&mut app, "Cancel"), Some(Action::None));
+    assert_eq!(click(&mut app, "[ Yes ]"), Some(Action::CloseSettings));
 }
 
 #[test]
@@ -438,4 +439,41 @@ fn the_arrows_choose_the_answer_and_enter_gives_it() {
         assert_eq!(names(&app), expected, "{moves:?}");
         assert!(!screen(&mut app, 110, 30).concat().contains("[ Yes ]"));
     }
+}
+
+#[test]
+fn leaving_the_settings_asks_only_when_something_would_be_lost() {
+    let mut app = editing(Shortcut::Quit);
+    assert_eq!(press(&mut app, KeyCode::Esc), Action::CloseSettings);
+    // Changed and changed back is not changed.
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(press(&mut app, KeyCode::Esc), Action::CloseSettings);
+
+    press(&mut app, KeyCode::Delete);
+    for no in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('n')] {
+        assert_eq!(press(&mut app, KeyCode::Esc), Action::None);
+        assert!(screen(&mut app, 50, 16)
+            .concat()
+            .contains("Unsaved changes"));
+        assert_eq!(press(&mut app, no), Action::None);
+        assert!(!screen(&mut app, 50, 16)
+            .concat()
+            .contains("Unsaved changes"));
+    }
+    assert_eq!(settings(&app).config.keys.names(Shortcut::Quit), "—");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Left);
+    assert_eq!(press(&mut app, KeyCode::Enter), Action::CloseSettings);
+
+    // On the other tab, a password that was typed counts as well.
+    let mut app = editing(Shortcut::Quit);
+    ctrl(&mut app, KeyCode::Left);
+    app.settings.as_mut().unwrap().password = "secret".into();
+    assert_eq!(press(&mut app, KeyCode::Esc), Action::None);
+    app.paste("not text");
+    assert!(screen(&mut app, 110, 30)
+        .concat()
+        .contains("Unsaved changes"));
+    assert_eq!(press(&mut app, KeyCode::Char('y')), Action::CloseSettings);
 }

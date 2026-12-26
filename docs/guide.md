@@ -103,7 +103,7 @@ These are the keys MA-TUI comes with:
 | Enter in queue | Play highlighted existing queue item |
 | P in queue | Open the item's menu: play, move, remove, radio, library and lyrics |
 | Delete in queue | Remove highlighted item |
-| c in queue | Clear the active queue and stop playback |
+| c in queue | Clear the active queue and stop playback, after asking |
 | Shift-J / Shift-K in queue | Move item down/up |
 | ? / F1 | List the keys; **/** filters them |
 | M | Open the menu of playback/player controls |

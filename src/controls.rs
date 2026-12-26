@@ -144,6 +144,8 @@ const PLAYBACK: &str = "Playback";
 pub(crate) const GO_TO: &str = "Go to";
 const CHAPTERS: &str = "Chapters";
 pub(crate) const BOOKMARKS: &str = "Bookmarks";
+/// What is asked before the queue is cleared.
+pub(crate) const CLEAR: &str = "Clear the queue and stop playback?";
 const VOLUME: &str = "Volume";
 const QUEUE: &str = "Queue";
 const GROUPING: &str = "Grouping";
@@ -171,30 +173,6 @@ pub struct Menu {
 }
 
 impl Menu {
-    /// The question of an `Action::Confirm`. The cursor starts on the entry
-    /// that does nothing.
-    pub(crate) fn ask(player: Option<String>, item: String, confirm: Action) -> Option<Self> {
-        let Action::Confirm { title, yes, action } = confirm else {
-            return None;
-        };
-        let entry = |label, action| Entry {
-            section: "Are you sure?",
-            label,
-            action,
-        };
-        Some(Self {
-            prompt: None,
-            error: String::new(),
-            player,
-            title,
-            entries: vec![entry("Cancel".into(), Action::None), entry(yes, *action)],
-            cursor: 0,
-            filter: String::new(),
-            filtering: false,
-            item,
-        })
-    }
-
     /// Entry indices matching the filter, case-insensitively.
     pub fn visible(&self) -> Vec<usize> {
         if self.filter.trim().is_empty() {
@@ -531,12 +509,13 @@ impl Menu {
                     );
                 }
             }
-            menu.queue_command(
+            menu.add(
                 QUEUE,
-                id,
-                "Clear queue and stop playback".into(),
-                "clear",
-                json!({}),
+                "Clear queue and stop playback…".into(),
+                Action::Confirm {
+                    title: CLEAR.into(),
+                    action: Box::new(clear(id)),
+                },
             );
             if !app.queue.is_empty() {
                 menu.input(
@@ -748,6 +727,14 @@ impl Menu {
     }
 }
 
+pub(crate) fn clear(queue: &str) -> Action {
+    Action::Command(Command::Queue {
+        id: queue.to_owned(),
+        name: "clear",
+        args: json!({}),
+    })
+}
+
 fn clean(value: &Value) -> String {
     value
         .as_str()
@@ -889,11 +876,11 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
                 menu.prompt = Some(prompt);
                 return Action::None;
             }
-            if matches!(action, Action::Confirm { .. }) {
-                app.menu = Menu::ask(menu.player.clone(), menu.item.clone(), action);
+            app.menu = None;
+            if let Action::Confirm { title, action } = action {
+                app.ask(title, *action);
                 return Action::None;
             }
-            app.menu = None;
             if let Action::Open(link) = action {
                 return app.open_page(|music| music.follow_link(link));
             }

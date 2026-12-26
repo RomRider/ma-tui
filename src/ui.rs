@@ -137,10 +137,9 @@ pub enum Action {
         uri: String,
         change: crate::playlists::Change,
     },
-    /// Ask before doing `action`, in a menu whose first entry does nothing.
+    /// Ask before doing `action`.
     Confirm {
         title: String,
-        yes: String,
         action: Box<Action>,
     },
     /// Replace the queue with an audiobook, starting at the chapter the
@@ -630,7 +629,7 @@ impl App {
 
     /// Pasted text never becomes shortcuts, field navigation or submission.
     pub fn paste(&mut self, text: &str) {
-        if self.quitting.is_some() {
+        if self.asking.is_some() {
             return;
         }
         if let Some(settings) = &mut self.settings {
@@ -661,20 +660,15 @@ impl App {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Action::Quit;
         }
-        if let Some(popup) = &mut self.quitting {
-            let answer = popup.key(key).or_else(|| {
-                // Asking again is changing one's mind.
+        if let Some(asking) = &mut self.asking {
+            let answer = asking.popup.key(key).or_else(|| {
+                // Asking to quit again is changing one's mind.
                 let key = crate::keys::Key::of(key);
-                (self.keys.owner(key) == Some(crate::keys::Shortcut::Quit)).then_some(false)
+                (asking.action == Action::Quit
+                    && self.keys.owner(key) == Some(crate::keys::Shortcut::Quit))
+                .then_some(false)
             });
-            if answer.is_some() {
-                self.quitting = None;
-            }
-            return if answer == Some(true) {
-                Action::Quit
-            } else {
-                Action::None
-            };
+            return answer.map_or(Action::None, |yes| self.answer(yes));
         }
         let place = if let Some(menu) = &self.menu {
             (menu.prompt.is_none() && !menu.filtering).then_some(Place::Menu)
@@ -711,7 +705,42 @@ impl App {
         if playing {
             lines.push("This stops the music on this computer.".into());
         }
-        self.quitting = Some(crate::popup::Popup::new("Quit", lines));
+        self.asking = Some(Asking {
+            popup: crate::popup::Popup::new("Quit", lines),
+            action: Action::Quit,
+            player: None,
+        });
+    }
+
+    /// Ask before something that cannot be undone.
+    pub(crate) fn ask(&mut self, question: String, action: Action) {
+        self.asking = Some(Asking {
+            popup: crate::popup::Popup::careful("Are you sure?", vec![question]),
+            action,
+            player: self.selected_id.clone(),
+        });
+    }
+
+    /// Do what was asked about, unless it is a no or no longer possible.
+    pub(crate) fn answer(&mut self, yes: bool) -> Action {
+        let Some(asking) = self.asking.take().filter(|_| yes) else {
+            return Action::None;
+        };
+        if asking.action == Action::Quit {
+            return Action::Quit;
+        }
+        let same_player = !asking.action.needs_player()
+            || (asking.player == self.selected_id
+                && self
+                    .players
+                    .iter()
+                    .any(|p| Some(&p.id) == asking.player.as_ref() && p.available));
+        if !self.connected || !same_player {
+            self.status = "Not done: what it was about has changed".into();
+            return Action::None;
+        }
+        self.music.edit_sent(&asking.action);
+        asking.action
     }
 
     /// Act on one of the keys the shortcuts have by default.
@@ -1058,11 +1087,9 @@ impl App {
                     self.status = "No active queue for this player yet".into();
                     Action::None
                 } else {
-                    Action::Command(crate::controls::Command::Queue {
-                        id: self.queue_id.clone(),
-                        name: "clear",
-                        args: serde_json::json!({}),
-                    })
+                    let clear = crate::controls::clear(&self.queue_id);
+                    self.ask(crate::controls::CLEAR.into(), clear);
+                    Action::None
                 }
             }
             KeyCode::Char(' ') => Action::Toggle,
@@ -1177,6 +1204,14 @@ pub(crate) fn append_paste(value: &mut String, text: &str, limit: usize) -> bool
     }
     value.push_str(&text);
     true
+}
+
+/// A question, and what a yes to it does.
+pub struct Asking {
+    pub popup: crate::popup::Popup,
+    action: Action,
+    /// The player it was about.
+    player: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -1380,8 +1415,8 @@ pub struct App {
     pub panel_fits: bool,
     /// Ask before `q` quits, from configuration.
     pub confirm_quit: bool,
-    /// That question, while it is there.
-    pub quitting: Option<crate::popup::Popup>,
+    /// The question on screen, which has the keys.
+    pub asking: Option<Asking>,
     /// Set while drawing when the spectrum is on screen. It is driven by the
     /// audio rather than by state changes, so it needs frames of its own; the
     /// rest of the interface still costs nothing when nothing has changed.
@@ -1467,7 +1502,7 @@ impl Default for App {
             lyrics: None,
             panel_fits: true,
             confirm_quit: false,
-            quitting: None,
+            asking: None,
             scrolling: false,
             animating: false,
         }
@@ -1520,14 +1555,14 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
                 .style(Style::default().fg(palette.accent)),
             area,
         );
-        if let Some(popup) = &app.quitting {
+        if let Some(Asking { popup, .. }) = &app.asking {
             popup.draw(frame, palette, &app.mouse);
         }
         return;
     }
     app.settle();
     crate::panes::draw(frame, app, area);
-    if let Some(popup) = &app.quitting {
+    if let Some(Asking { popup, .. }) = &app.asking {
         let covered = popup.draw(frame, palette, &app.mouse);
         // The pixels of a cover would lie on top of it.
         app.artwork_area = app.artwork_area.filter(|art| !art.intersects(covered));
@@ -1617,7 +1652,7 @@ pub(crate) fn status_line(app: &App) -> String {
 /// Whether a menu, the details view or a text field has the keys, which work
 /// differently there.
 fn takes_input(app: &App) -> bool {
-    app.quitting.is_some()
+    app.asking.is_some()
         || app.menu.is_some()
         || app.details.is_some()
         || app.music.filtering
@@ -1628,7 +1663,7 @@ fn takes_input(app: &App) -> bool {
 /// Keys for the focused pane, with transport controls when they are active.
 /// Shortcuts are written as `Keymap::hints` reads them.
 fn hints(app: &App) -> &'static str {
-    if app.quitting.is_some() {
+    if app.asking.is_some() {
         return crate::popup::HINT;
     }
     if let Some(menu) = &app.menu {
