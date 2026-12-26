@@ -679,6 +679,27 @@ fn a_big_player_is_at_the_top_with_several_lines_of_lyrics() {
     }
     assert!(at(&rows, "[Prev]") > at(&rows, "Sung 09"), "{shown}");
     assert!(at(&rows, "[Prev]") < at(&rows, "0:06/"), "{shown}");
+    // The heading is in the border, and not at the cost of a line.
+    let border = at(&rows, "Short title").unwrap() - 1;
+    assert!(rows[border].starts_with('╭') && rows[border].contains(" Lyrics ─"));
+    assert!(rows[border + 1].contains("Sung"), "{shown}");
+    app.lyrics.as_mut().unwrap().following = false;
+    let rows = drawn(&mut app, 120, 40);
+    let label = " Lyrics · click to follow ─";
+    let byte = rows[border].find(label).expect("the way back");
+    let event = crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        column: rows[border][..byte].chars().count() as u16 + 2,
+        row: border as u16,
+        modifiers: KeyModifiers::NONE,
+    };
+    ma_tui::mouse::event(&mut app, event);
+    assert!(app.lyrics.as_ref().unwrap().following);
+    // A long title keeps its place.
+    let name = std::mem::replace(&mut app.players[0].name, "A long name ".repeat(9));
+    let long = drawn(&mut app, 120, 40);
+    assert!(long[border].contains(&"A long name ".repeat(9)) && !long[border].contains("Lyrics"));
+    app.players[0].name = name;
     // They follow the music.
     app.elapsed = 25.0;
     let shown = drawn(&mut app, 120, 40).join("\n");

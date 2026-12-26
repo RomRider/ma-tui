@@ -1134,6 +1134,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         }
         None => {}
     }
+    let title_width = ui::columns(&title) as u16;
     let mut inner = pane(frame, area, palette, &title, false);
     let mut quality =
         crate::presentation::quality(&app.queue_details, player.map(|p| p.id.as_str()));
@@ -1208,7 +1209,15 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
             let parts = Layout::horizontal([Constraint::Min(1), Constraint::Length(width)])
                 .spacing(2)
                 .split(text);
-            now_playing::draw_lyrics(frame, app, parts[1]);
+            // Over the words, or after the title where that is longer.
+            let x = (parts[1].x - 1).max(area.x + 4 + title_width);
+            let border = Rect {
+                x,
+                y: area.y,
+                width: (area.right() - 1).saturating_sub(x),
+                height: 1,
+            };
+            now_playing::draw_lyrics(frame, app, parts[1], Some(border));
             text = parts[0];
         }
         // Below the title, the artist and the album.
