@@ -12,11 +12,11 @@ MA-TUI (`ma-tui`, v1.3.0, MIT) is a Linux terminal controller and local player f
 - `tests/` — Rust tests, Python PTY smokes, and `tests/packaging_build_input.py`.
 - `packaging/` — Arch staging, Flatpak build and verify, `ci_build.py`, and `release.py`. Shipping steps are in `docs/releasing.md`.
 - `docs/` — `architecture.md`, `development-environment.md`, `releasing.md`, `audio-troubleshooting.md`.
-- `.github/workflows/ci.yml` — the only GitHub Actions workflow. `Cargo.lock` is committed.
+- `.github/workflows/` — `ci.yml` for the checks, `release.yml` for releases, and `pack.yml`, which builds their archives. `Cargo.lock` is committed.
 
 ## Commands
 
-`.github/workflows/ci.yml` has two jobs. Run the commands below as written.
+`.github/workflows/ci.yml` has these jobs. Run the commands below as written.
 
 **Quality checks** and **Tests** on every pull request, the tests on x86-64 and ARM64. The jobs install `libasound2-dev` first; a local build needs the same ALSA headers (see README.md).
 
