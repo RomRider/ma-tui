@@ -886,3 +886,26 @@ fn choosing_a_player_leaves_the_rest_of_the_screen_alone() {
     send(&mut app, "F4", CLICK);
     assert!(app.focus == Focus::Search && !app.showing_queue());
 }
+
+#[test]
+fn a_newer_version_is_named_in_the_border_and_opens_its_page() {
+    let mut app = app();
+    assert!(!screen(&mut app)[0].contains("available"));
+    app.update = ma_tui::update::Version::parse("9.8.7");
+    let label = "MA-TUI 9.8.7 is available";
+    assert!(screen(&mut app)[0].contains(label));
+    assert!(send(&mut app, label, CLICK) == app.update.map(Action::OpenRelease));
+    // The rest of the box still starts a search.
+    assert!(!app.editing);
+    send(&mut app, "Search", CLICK);
+    assert!(app.editing);
+    // It gives way in a narrow window, and never covers the title.
+    for width in 50..120 {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 20)).unwrap();
+        terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let row: String = cells[..width as usize].iter().map(|c| c.symbol()).collect();
+        assert!(row.contains(" Search ") && row.contains(" 9.8.7 "), "{row}");
+    }
+}

@@ -42,8 +42,9 @@ pub const TIMING: usize = 18;
 pub const HINTS: usize = 19;
 pub const MOUSE: usize = 20;
 pub const CONFIRM: usize = 21;
+pub const UPDATES: usize = 22;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 22;
+pub const LIBRARY: usize = 23;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -79,6 +80,7 @@ const LABELS: [&str; SAVE] = [
     "Key hints",
     "Mouse",
     "Ask before quitting",
+    "Check for updates",
     "Continue listening",
     "Unplayed podcasts",
     "Recently added",
@@ -277,6 +279,7 @@ impl Settings {
             HINTS => config.key_hints = !config.key_hints,
             MOUSE => config.mouse = !config.mouse,
             CONFIRM => config.confirm_quit = !config.confirm_quit,
+            UPDATES => config.update_check = !config.update_check,
             LIBRARY..SAVE => {
                 let entry = LibraryEntry::ALL[self.field - LIBRARY];
                 let hidden = &mut config.library_hidden;
@@ -441,6 +444,7 @@ impl Settings {
             HINTS => on_off(config.key_hints),
             MOUSE => on_off(config.mouse),
             CONFIRM => on_off(config.confirm_quit),
+            UPDATES => on_off(config.update_check),
             LIBRARY..SAVE => {
                 let entry = &LibraryEntry::ALL[field - LIBRARY];
                 on_off(!config.library_hidden.contains(entry))
@@ -476,6 +480,7 @@ impl Settings {
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
             CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
+            UPDATES => "Ask GitHub once a day whether there is a newer version, and say so. Nothing is installed by itself.",
             LIBRARY..SAVE => "Whether the library lists this. Nothing is removed from Music Assistant.",
             _ if self.keeps_login() => "Save and return to the player.",
             _ => "Log in to the server, then save. Nothing is saved if the login fails.",

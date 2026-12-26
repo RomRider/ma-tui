@@ -29,6 +29,18 @@ Every key, setting and detail. For a first look, start with the [README](../READ
 
 Run MA-TUI as your normal desktop user, not with `sudo`.
 
+`ma-tui update` installs the latest release in place of the copy it is run from, and
+`ma-tui update --check` only says whether there is one. The download is checked, and the
+old program stays if the new one does not start on your system. A copy from a package
+manager is updated with that.
+
+The install script takes two settings: `MA_TUI_BIN_DIR` for another folder than
+`~/.local/bin`, and `MA_TUI_VERSION` for a certain version, such as `2.0.0`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh | MA_TUI_VERSION=2.0.0 sh
+```
+
 ## Keys
 
 **?** lists the keys in the app, and **/** filters that list.
@@ -89,7 +101,8 @@ right-click opens the menu of an item, in the queue too.
 
 The wheel moves through the list under the pointer, and changes the volume over the
 player. Click the progress bar to seek, the title to pause or resume, and the cover to
-show or hide the now playing panel. **‹ Back** in a title goes back, and the **Queue**
+show or hide the now playing panel. When there is a newer version, the search box names it;
+click that to open its release page, or to see the address when you are connected over SSH. **‹ Back** in a title goes back, and the **Queue**
 box shows or hides the queue.
 
 Hold **Shift** to select text, or set `mouse = false`.
@@ -210,6 +223,7 @@ or below `$XDG_CONFIG_HOME` if that is set.
 | `library_hidden` | `[]` | Entries to leave out of the library, such as `["audiobooks", "favorite_radio"]` |
 | `mouse` | `true` | Use the mouse |
 | `confirm_quit` | `false` | Ask before **q** quits |
+| `update_check` | `true` | Ask GitHub once a day whether there is a newer version |
 | `mpris` | `true` | Media keys and desktop bars |
 | `notifications` | `false` | A notification for each new track; needs `mpris` |
 

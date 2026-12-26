@@ -125,6 +125,9 @@ fn demo() -> App {
 #[tokio::main(worker_threads = 2)]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    if let Some(ma_tui::cli::Command::Update { check }) = args.command {
+        return ma_tui::update::run(check).await;
+    }
     if args.init {
         let path = ma_tui::cli::config_path(args.config)?;
         ma_tui::cli::initialize(&path)?;
@@ -375,6 +378,13 @@ async fn main() -> Result<()> {
         ma_tui::single::Claim,
     )> = None;
     let mut selected: Option<String> = None;
+    let start_checker = |config: &ma_tui::config::Config| {
+        config
+            .update_check
+            .then(ma_tui::update::Checker::start)
+            .flatten()
+    };
+    let mut updates = start_checker(&config);
     loop {
         let token_value = &token;
         let api = ma_tui::api::ApiClient::new(&config.server, token_value)?;
@@ -480,6 +490,9 @@ async fn main() -> Result<()> {
             |app| {
                 let (mut changed, saved) = editor.borrow_mut().poll(app);
                 if let Some((new, new_token)) = saved {
+                    if new.update_check != shown.update_check {
+                        updates = start_checker(&new);
+                    }
                     if new_token == token
                         && ma_tui::settings::only_display(&shown, &new)
                         && !gave_up()
@@ -514,6 +527,11 @@ async fn main() -> Result<()> {
                 if tell && app.connected {
                     app.status = ui::ELSEWHERE.into();
                     tell = false;
+                    changed = true;
+                }
+                let newer = updates.as_ref().and_then(|updates| updates.newer());
+                if app.update != newer {
+                    app.update = newer;
                     changed = true;
                 }
                 // That copy may have quit, or worse, since the last look.
@@ -575,6 +593,7 @@ async fn main() -> Result<()> {
                 changed
             },
             |app, action| match action {
+                ui::Action::OpenRelease(version) => app.status = ma_tui::update::open(version),
                 ui::Action::OpenSettings => editor.borrow_mut().open(app),
                 ui::Action::SaveSettings => editor.borrow_mut().save(app),
                 ui::Action::CloseSettings => {
@@ -613,6 +632,10 @@ async fn main() -> Result<()> {
         }
         result?;
         let Some((new, new_token, player)) = next else {
+            // Here it stays to be read, next to where the command is typed.
+            if let Some(notice) = updates.and_then(|updates| updates.notice()) {
+                println!("{notice}");
+            }
             return Ok(());
         };
         // Another server has other players.

@@ -33,6 +33,8 @@ pub enum Spot {
     Browser,
     /// Show the queue, or what it covers when it is already there.
     Queue,
+    /// The label that names a newer version.
+    Update,
     /// The label of a pane that starts its filter, or clears the one it has.
     Filter(Pane),
     /// A label that stands for a key.
@@ -380,6 +382,7 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
             app.clear_filter();
             Some(Action::None)
         }
+        Spot::Update => app.update.map(Action::OpenRelease),
         Spot::Key(code) => Some(press(app, code)),
         Spot::Progress => {
             if !can_seek(app) || !app.duration.is_finite() || app.duration <= 0.0 || area.width == 0

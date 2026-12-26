@@ -5,6 +5,7 @@ use std::{io::Write, os::unix::fs::OpenOptionsExt, path::Path};
 #[derive(clap::Parser)]
 #[command(
     version,
+    args_conflicts_with_subcommands = true,
     about = "Music Assistant terminal controller and embedded Sendspin player"
 )]
 pub struct Args {
@@ -36,6 +37,18 @@ pub struct Args {
     /// exit. Nothing is fetched and no server is contacted.
     #[arg(long)]
     pub check_art: bool,
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(clap::Subcommand)]
+pub enum Command {
+    /// Install the latest release in place of this copy.
+    Update {
+        /// Only say whether there is a newer version.
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 /// Configuration directory under the current name.
