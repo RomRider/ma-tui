@@ -4,7 +4,7 @@
 //! configuration, which only the settings write.
 use std::path::{Path, PathBuf};
 
-fn directory() -> Option<PathBuf> {
+pub(crate) fn directory() -> Option<PathBuf> {
     // The specification has relative paths ignored.
     let absolute = |name| {
         std::env::var_os(name)

@@ -166,6 +166,9 @@ pub struct Config {
     pub lyrics_lead_ms: i32,
     /// Ask before `q` quits.
     pub confirm_quit: bool,
+    /// Ask GitHub once a day whether there is a newer version. Nothing is
+    /// installed by that.
+    pub update_check: bool,
     /// Take clicks and the wheel. Selecting text then needs Shift held.
     pub mouse: bool,
     pub track_action: TrackAction,
@@ -198,6 +201,7 @@ impl Default for Config {
             player_lyrics: false,
             lyrics_lead_ms: 300,
             confirm_quit: false,
+            update_check: true,
             mouse: true,
             track_action: TrackAction::default(),
             library_hidden: Vec::new(),

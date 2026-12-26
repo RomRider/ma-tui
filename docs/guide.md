@@ -29,6 +29,18 @@ Every key, setting and detail. For a first look, start with the [README](../READ
 
 Run MA-TUI as your normal desktop user, not with `sudo`.
 
+`ma-tui update` installs the latest release in place of the copy it is run from, and
+`ma-tui update --check` only says whether there is one. The download is checked, and the
+old program stays if the new one does not start on your system. A copy from a package
+manager is updated with that.
+
+The install script takes two settings: `MA_TUI_BIN_DIR` for another folder than
+`~/.local/bin`, and `MA_TUI_VERSION` for a certain version, such as `2.0.0`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh | MA_TUI_VERSION=2.0.0 sh
+```
+
 ## Keys
 
 **?** lists the keys in the app, and **/** filters that list.
@@ -210,6 +222,7 @@ or below `$XDG_CONFIG_HOME` if that is set.
 | `library_hidden` | `[]` | Entries to leave out of the library, such as `["audiobooks", "favorite_radio"]` |
 | `mouse` | `true` | Use the mouse |
 | `confirm_quit` | `false` | Ask before **q** quits |
+| `update_check` | `true` | Ask GitHub once a day whether there is a newer version |
 | `mpris` | `true` | Media keys and desktop bars |
 | `notifications` | `false` | A notification for each new track; needs `mpris` |
 

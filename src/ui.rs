@@ -388,7 +388,7 @@ impl App {
     pub fn expire_notice(&mut self, now: std::time::Instant) -> bool {
         const SHOWN: std::time::Duration = std::time::Duration::from_secs(5);
         const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
-        const ROUTINE: [&str; 16] = [
+        const ROUTINE: [&str; 17] = [
             TAKEN_OVER,
             "Added to ",
             "Bookmark removed",
@@ -405,6 +405,7 @@ impl App {
             "Search complete ·",
             "Removed from the playlist",
             "Moved in the playlist",
+            "MA-TUI ",
         ];
         if self.status.is_empty()
             && self

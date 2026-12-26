@@ -19,25 +19,49 @@ music, run every speaker in the house, or play on the computer you are sitting a
 You need Linux and a [Music Assistant](https://www.music-assistant.io/) server,
 2.11 or 2.10.
 
-1. Download the `.tar.gz` archive and `SHA256SUMS` from the
-   [latest release](https://github.com/RomRider/ma-tui/releases/latest). It is for
-   x86-64 with glibc 2.34 or later: Debian 12, Ubuntu 22.04, Fedora 35 or newer.
-2. In the download folder, check it, unpack it and install it:
+```sh
+curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh | sh
+```
 
-   ```sh
-   sha256sum --ignore-missing -c SHA256SUMS
-   tar xf ma-tui-*-linux-x86_64.tar.gz
-   cd ma-tui-*-linux-x86_64
-   install -Dm755 ma-tui ~/.local/bin/ma-tui
-   install -Dm644 ma-tui.desktop ~/.local/share/applications/ma-tui.desktop
-   install -Dm644 ma-tui.svg ~/.local/share/icons/hicolor/scalable/apps/ma-tui.svg
-   ```
+This downloads the latest release, checks it and puts it in `~/.local/bin`, with an entry in
+the menu of your desktop. It is for x86-64 with glibc 2.34 or later: Debian 12,
+Ubuntu 22.04, Fedora 35 or newer. You can [read the script](install.sh) first.
 
-3. Install `secret-tool`, which keeps your login in the desktop keyring. It is in
-   `libsecret-tools` on Debian and Ubuntu, and in `libsecret` on Arch and Fedora.
+Also install `secret-tool`, which keeps your login in the desktop keyring. It is in
+`libsecret-tools` on Debian and Ubuntu, and in `libsecret` on Arch and Fedora.
+
+<details>
+<summary>Install it by hand</summary>
+
+Download the `.tar.gz` archive and `SHA256SUMS` from the
+[latest release](https://github.com/RomRider/ma-tui/releases/latest). Then, in the
+download folder:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+tar xf ma-tui-*-linux-x86_64.tar.gz
+cd ma-tui-*-linux-x86_64
+install -Dm755 ma-tui ~/.local/bin/ma-tui
+install -Dm644 ma-tui.desktop ~/.local/share/applications/ma-tui.desktop
+install -Dm644 ma-tui.svg ~/.local/share/icons/hicolor/scalable/apps/ma-tui.svg
+```
+
+</details>
 
 If `ma-tui` is not found afterwards, add `~/.local/bin` to your `PATH`. On another
 system, [build it from source](#build-from-source).
+
+### Updates
+
+MA-TUI says so when there is a new version. To install it:
+
+```sh
+ma-tui update
+```
+
+If your version does not know that command yet, run the install command above again. To find
+out about new versions, MA-TUI asks GitHub once a day; it sends nothing about you or your
+music. Turn that off with **Check for updates** in the settings.
 
 ## Get started
 
