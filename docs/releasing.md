@@ -16,7 +16,10 @@ are there. If a job fails, run the failed ones again.
 `install.sh` and `ma-tui update`, which has that script built in, download from the
 release marked as the latest. They rely on the names of the archive, of the directory
 in it and of `SHA256SUMS`, and installed copies keep the script they came with, so do
-not change those names.
+not change those names. The same goes for the formula in
+[RomRider/homebrew-tap](https://github.com/RomRider/homebrew-tap), whose own workflow
+looks for a new release every six hours. GitHub pauses it after 60 days without a commit
+there; turn it back on in the Actions tab.
 
 The repository setting "Allow GitHub Actions to create and approve pull requests"
 has to be on. The fork has its own version numbers, so when merging from the

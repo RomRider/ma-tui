@@ -27,6 +27,12 @@ This downloads the latest release, checks it and puts it in `~/.local/bin`, with
 the menu of your desktop. It is for x86-64 with glibc 2.34 or later: Debian 12,
 Ubuntu 22.04, Fedora 35 or newer. You can [read the script](install.sh) first.
 
+Or with [Homebrew](https://brew.sh), also on Linux with x86-64:
+
+```sh
+brew install romrider/tap/ma-tui
+```
+
 Also install `secret-tool`, which keeps your login in the desktop keyring. It is in
 `libsecret-tools` on Debian and Ubuntu, and in `libsecret` on Arch and Fedora.
 
@@ -56,7 +62,7 @@ system, [build it from source](#build-from-source).
 MA-TUI says so when there is a new version. To install it:
 
 ```sh
-ma-tui update
+ma-tui update         # with Homebrew: brew upgrade ma-tui
 ```
 
 If your version does not know that command yet, run the install command above again. To find
