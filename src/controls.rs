@@ -889,7 +889,7 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
         }
     }
     match key.code {
-        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('M') | KeyCode::F(1) => {
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('M' | '?') => {
             app.menu = None;
         }
         KeyCode::Down | KeyCode::Char('j') => menu.cursor = (menu.cursor + 1).min(last),

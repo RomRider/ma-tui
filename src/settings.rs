@@ -4,6 +4,7 @@ use crate::{
         AlbumArt, Config, LibraryEntry, Source, Spectrum, StreamFormat, TrackAction,
         LYRICS_LEAD_MAX,
     },
+    keys::{self, Key, Shortcut},
     mouse::{Mouse, Spot},
     theme::Palette,
     ui::{Action, App},
@@ -102,6 +103,15 @@ const LABELS: [&str; SAVE] = [
 /// The column the values start in.
 const LABEL: usize = 20;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    General,
+    Shortcuts,
+}
+
+const TABS: [(Tab, &str); 2] = [(Tab::General, "General"), (Tab::Shortcuts, "Shortcuts")];
+
 pub struct Settings {
     pub config: Config,
     pub username: String,
@@ -114,6 +124,16 @@ pub struct Settings {
     pub devices: Option<Vec<(String, String)>>,
     /// The server there is a login for, which blank credentials keep.
     pub saved: Option<String>,
+    pub tab: Tab,
+    /// The selected shortcut. The one after the last is the button.
+    pub shortcut: usize,
+    /// The selected key of that shortcut. The one after the last adds one.
+    slot: usize,
+    /// Whether the next key pressed is for that place.
+    capture: bool,
+    /// The first line of the shortcuts on screen, so that a click does not
+    /// move them.
+    scroll: std::cell::Cell<usize>,
 }
 
 /// How many columns the library's entries take in a box this wide.
@@ -167,7 +187,7 @@ impl Settings {
     }
 
     pub fn paste(&mut self, text: &str) {
-        if self.busy {
+        if self.busy || self.tab != Tab::General {
             return;
         }
         let Some(value) = self.text() else {
@@ -189,6 +209,11 @@ impl Settings {
             message: String::new(),
             devices: None,
             saved: None,
+            tab: Tab::General,
+            shortcut: 0,
+            slot: 0,
+            capture: false,
+            scroll: Default::default(),
         }
     }
 
@@ -295,6 +320,10 @@ impl Settings {
     }
 
     pub fn key(&mut self, key: KeyEvent) -> Action {
+        if self.capture {
+            self.take(key);
+            return Action::None;
+        }
         if key.code == KeyCode::Esc {
             return Action::CloseSettings;
         }
@@ -304,6 +333,14 @@ impl Settings {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Char('s') if control => return self.save(),
+            // There are two, so either way leads to the other.
+            KeyCode::Left | KeyCode::Right if control => {
+                self.show_tab(match self.tab {
+                    Tab::General => Tab::Shortcuts,
+                    Tab::Shortcuts => Tab::General,
+                });
+            }
+            _ if self.tab == Tab::Shortcuts => return self.shortcut_key(key.code),
             KeyCode::Down => self.field = (self.field + 1) % FIELDS,
             KeyCode::Up => self.field = (self.field + FIELDS - 1) % FIELDS,
             KeyCode::Tab => self.next_box(true),
@@ -346,7 +383,142 @@ impl Settings {
         self.field = starts.get(to).copied().unwrap_or(SAVE);
     }
 
+    fn show_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.capture = false;
+        self.message.clear();
+    }
+
+    /// The keys that do something with the list of shortcuts.
+    fn shortcut_key(&mut self, code: KeyCode) -> Action {
+        let selected = Shortcut::all().nth(self.shortcut);
+        let last = keys::COUNT;
+        let row = self.shortcut;
+        match code {
+            KeyCode::Down => self.shortcut = (self.shortcut + 1) % (last + 1),
+            KeyCode::Up => self.shortcut = (self.shortcut + last) % (last + 1),
+            KeyCode::PageDown => self.shortcut = (self.shortcut + 10).min(last),
+            KeyCode::PageUp => self.shortcut = self.shortcut.saturating_sub(10),
+            KeyCode::Home => self.shortcut = 0,
+            KeyCode::End => self.shortcut = last,
+            KeyCode::Tab => self.next_section(true),
+            KeyCode::BackTab => self.next_section(false),
+            KeyCode::Enter if selected.is_none() => return self.save(),
+            _ => {
+                let Some(shortcut) = selected else {
+                    return Action::None;
+                };
+                let mut set = self.config.keys.keys(shortcut);
+                let mut result = Ok(());
+                match code {
+                    KeyCode::Left => self.slot = self.slot.saturating_sub(1),
+                    KeyCode::Right => self.slot = (self.slot + 1).min(set.len()),
+                    KeyCode::Enter => self.capture = true,
+                    KeyCode::Char('a') => {
+                        self.slot = set.len();
+                        self.capture = true;
+                    }
+                    KeyCode::Delete | KeyCode::Backspace if self.slot < set.len() => {
+                        set.remove(self.slot);
+                        let left = set.len();
+                        result = self.config.keys.set(shortcut, set);
+                        if result.is_ok() {
+                            self.slot = self.slot.min(left.saturating_sub(1));
+                        }
+                    }
+                    KeyCode::Char('r') => {
+                        result = self.config.keys.reset(shortcut);
+                        self.slot = 0;
+                    }
+                    _ => return Action::None,
+                }
+                self.message = result.err().unwrap_or_default().into();
+                return Action::None;
+            }
+        }
+        if self.shortcut != row {
+            self.slot = 0;
+        }
+        self.message.clear();
+        Action::None
+    }
+
+    /// Put the key that was pressed in the selected place.
+    fn take(&mut self, event: KeyEvent) {
+        let key = Key::of(event);
+        let shortcut = Shortcut::all().nth(self.shortcut);
+        let Some(shortcut) = shortcut.filter(|_| event.code != KeyCode::Esc) else {
+            self.capture = false;
+            self.message.clear();
+            return;
+        };
+        if key.reserved() {
+            self.message = format!("{key} always does the same. Press another key.");
+            return;
+        }
+        self.capture = false;
+        let map = &mut self.config.keys;
+        let before = map.owner(key).filter(|owner| *owner != shortcut);
+        let mut keys = map.keys(shortcut);
+        match keys.iter().position(|one| *one == key) {
+            // It has that one already, so there is one less to have.
+            Some(at) if at != self.slot && self.slot < keys.len() => {
+                keys.remove(self.slot);
+            }
+            Some(_) => {}
+            None if self.slot < keys.len() => keys[self.slot] = key,
+            None => keys.push(key),
+        }
+        let at = keys.iter().position(|one| *one == key);
+        self.message = match (map.set(shortcut, keys), before) {
+            (Err(error), _) => error.into(),
+            (Ok(()), Some(before)) => {
+                let left = match map.name(before) {
+                    Some(_) => "",
+                    None => ", which has no key now",
+                };
+                format!("{key} was taken from \"{}\"{left}.", before.label())
+            }
+            (Ok(()), None) => String::new(),
+        };
+        if map.owner(key) == Some(shortcut) {
+            self.slot = at.unwrap_or(0);
+        }
+    }
+
+    /// Go to the first shortcut of the next section or the one before. The
+    /// button counts as the last.
+    fn next_section(&mut self, forward: bool) {
+        let mut starts: Vec<usize> = Vec::new();
+        let mut section = "";
+        for (index, shortcut) in Shortcut::all().enumerate() {
+            if shortcut.section() != section {
+                section = shortcut.section();
+                starts.push(index);
+            }
+        }
+        starts.push(keys::COUNT);
+        let at = starts.iter().rposition(|start| *start <= self.shortcut);
+        let step = if forward { 1 } else { starts.len() - 1 };
+        self.shortcut = starts[(at.unwrap_or(0) + step) % starts.len()];
+    }
+
+    pub fn wheel(&mut self, up: bool) -> Option<Action> {
+        if self.busy || self.capture {
+            return None;
+        }
+        self.shortcut = if up {
+            self.shortcut.saturating_sub(3)
+        } else {
+            (self.shortcut + 3).min(keys::COUNT - 1)
+        };
+        self.slot = 0;
+        Some(Action::None)
+    }
+
     fn save(&mut self) -> Action {
+        // Where Enter tries again if this fails.
+        self.shortcut = keys::COUNT;
         self.field = SAVE;
         Action::SaveSettings
     }
@@ -360,7 +532,29 @@ impl Settings {
         if self.busy {
             return None;
         }
+        // A click is not the key that was asked for.
+        self.capture = false;
         match spot {
+            Spot::Tab(tab) if !wheel => self.show_tab(tab),
+            // The first click selects, the next one asks for the key.
+            Spot::Shortcut(index) if !wheel => {
+                if self.shortcut == index {
+                    self.capture = true;
+                } else {
+                    self.shortcut = index;
+                    self.slot = 0;
+                }
+                self.message.clear();
+            }
+            Spot::ShortcutKey(index, slot) if !wheel => {
+                let last = Shortcut::all()
+                    .nth(index)
+                    .map_or(0, |shortcut| self.config.keys.keys(shortcut).len());
+                // Adding one is all there is to do with the place after them.
+                self.capture = slot == last || (self.shortcut, self.slot) == (index, slot);
+                (self.shortcut, self.slot) = (index, slot);
+                self.message.clear();
+            }
             Spot::Setting(SAVE) if !wheel => return Some(self.save()),
             Spot::Setting(field) if !wheel => self.field = field,
             Spot::Step(field, forward) if !wheel || self.field == field => {
@@ -453,7 +647,7 @@ impl Settings {
         }
     }
 
-    /// What the selected field is for.
+    /// What the selected field is for. The keys are filled in by `Keymap::prose`.
     fn help(&self) -> &'static str {
         match self.field {
             SERVER => "The direct address of Music Assistant, not a Home Assistant dashboard. HTTP sends the login without encryption; use HTTPS outside a trusted network.",
@@ -468,22 +662,29 @@ impl Settings {
             VOLUME => "The volume this computer starts with. Changes made while playing are not kept.",
             REMEMBER => "Start with the volume this computer was last set to, instead of the startup volume.",
             FORMAT => "What to ask the server for first. PCM and FLAC sound the same; FLAC needs less network. 24-bit keeps all of a 24-bit track. A quality set for this player in Music Assistant comes first.",
-            TRACK => "What Enter and a double-click do with a track. Playing replaces the queue; \"play from here\" also adds what follows in an album or playlist. P and a right-click always open the menu.",
+            TRACK => "What Enter and a double-click do with a track. Playing replaces the queue; \"play from here\" also adds what follows in an album or playlist. {item_menu} and a right-click always open the menu.",
             MPRIS => "Let the media keys and desktop bars control the player.",
             NOTIFICATIONS => "Show a desktop notification when the track changes. Needs media keys on.",
             ART => "Automatic picks the best your terminal can draw. Blocks work in every terminal.",
             SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room.",
-            PANEL => "Start with a large cover and what comes next beside the table. v shows or hides it.",
-            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. L shows them all.",
+            PANEL => "Start with a large cover and what comes next beside the table. {now_playing} shows or hides it.",
+            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. {lyrics} shows them all.",
             TIMING => "Move the marked line if it is late or early. A little earlier seems right to most. Right makes it earlier, left later.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
-            CONFIRM => "Ask when q is pressed. Ctrl-C always quits at once.",
+            CONFIRM => "Ask when {quit} is pressed. Ctrl-C always quits at once.",
             UPDATES => "Ask GitHub once a day whether there is a newer version, and say so. Nothing is installed by itself.",
             LIBRARY..SAVE => "Whether the library lists this. Nothing is removed from Music Assistant.",
-            _ if self.keeps_login() => "Save and return to the player.",
-            _ => "Log in to the server, then save. Nothing is saved if the login fails.",
+            _ => self.help_for_saving(),
+        }
+    }
+
+    fn help_for_saving(&self) -> &'static str {
+        if self.keeps_login() {
+            "Save and return to the player."
+        } else {
+            "Log in to the server, then save. Nothing is saved if the login fails."
         }
     }
 
@@ -629,6 +830,9 @@ impl Settings {
             );
             return;
         }
+        if self.tab == Tab::Shortcuts {
+            return self.draw_shortcuts(frame, palette, mouse);
+        }
         let height = |index: usize| {
             let fields = &BOXES[index].1;
             let columns = if fields.start == LIBRARY {
@@ -662,17 +866,7 @@ impl Settings {
             Constraint::Length(1),
         ])
         .areas(area);
-        let strong = Style::default()
-            .fg(palette.accent)
-            .add_modifier(Modifier::BOLD);
-        let dim = Style::default().fg(palette.secondary);
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(" SETTINGS", strong),
-                Span::styled(concat!("  MA-TUI v", env!("CARGO_PKG_VERSION")), dim),
-            ])),
-            title,
-        );
+        self.draw_title(frame, palette, mouse, title);
 
         let columns: Vec<(Rect, Vec<usize>)> = if paired {
             let below = Rect {
@@ -717,48 +911,6 @@ impl Settings {
             }
         }
 
-        let mut x = buttons.x + 1;
-        let save = if self.keeps_login() {
-            "[ Save ]"
-        } else {
-            "[ Test connection and save ]"
-        };
-        for (label, spot, style) in [
-            (
-                save,
-                Spot::Setting(SAVE),
-                if self.field == SAVE {
-                    strong.patch(palette.selected())
-                } else {
-                    Style::default()
-                },
-            ),
-            ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
-        ] {
-            let button = Rect {
-                x,
-                width: label.len() as u16,
-                ..buttons
-            };
-            mouse.add(button, spot);
-            frame.render_widget(Paragraph::new(label).style(style), button);
-            x = button.right() + 2;
-        }
-
-        // What just happened comes before what the field is for.
-        let mut lines = Vec::new();
-        if !self.message.is_empty() {
-            lines.push(Line::styled(self.message.clone(), strong));
-        }
-        lines.push(Line::styled(self.help(), dim));
-        frame.render_widget(
-            Paragraph::new(lines).wrap(Wrap { trim: false }),
-            Rect {
-                x: text.x + 1,
-                width: text.width - 2,
-                ..text
-            },
-        );
         let hint = match self.field {
             SERVER..=NAME => "↑/↓ move · Tab next panel · Ctrl-U clear · Ctrl-S save · Esc cancel",
             LIBRARY..SAVE => {
@@ -767,7 +919,244 @@ impl Settings {
             SAVE => "Enter save · Tab next panel · Esc cancel",
             _ => "↑/↓ move · ←/→ change · Tab next panel · Ctrl-S save · Esc cancel",
         };
+        let help = self.config.keys.prose(self.help());
+        self.draw_buttons(frame, palette, mouse, buttons, self.field == SAVE);
+        self.draw_text(frame, palette, [text, keys], &help, hint);
+    }
+
+    /// The first line: the tabs, and how to get from one to the other.
+    fn draw_title(&self, frame: &mut Frame, palette: Palette, mouse: &Mouse, area: Rect) {
+        let strong = Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD);
+        let dim = Style::default().fg(palette.secondary);
+        let mut line = Line::from(Span::styled(" SETTINGS  ", strong));
+        for (tab, name) in TABS {
+            let label = format!(" {name} ");
+            let spot = Rect {
+                x: area.x + line.width() as u16,
+                width: label.len() as u16,
+                ..area
+            };
+            mouse.add(spot.intersection(area), Spot::Tab(tab));
+            let style = if tab == self.tab {
+                palette.filled()
+            } else {
+                Style::default()
+            };
+            line.push_span(Span::styled(label, style));
+            line.push_span(" ");
+        }
+        line.push_span(Span::styled(" Ctrl-←/→", dim));
+        let version = concat!("MA-TUI v", env!("CARGO_PKG_VERSION"), " ");
+        if line.width() + 2 + version.len() <= area.width as usize {
+            let version = Line::styled(version, dim).right_aligned();
+            frame.render_widget(version, area);
+            let left = Rect {
+                width: line.width() as u16,
+                ..area
+            };
+            return frame.render_widget(line, left);
+        }
+        frame.render_widget(line, area);
+    }
+
+    fn draw_buttons(
+        &self,
+        frame: &mut Frame,
+        palette: Palette,
+        mouse: &Mouse,
+        area: Rect,
+        selected: bool,
+    ) {
+        let strong = Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD);
+        let save = if self.keeps_login() {
+            "[ Save ]"
+        } else {
+            "[ Test connection and save ]"
+        };
+        let style = if selected {
+            strong.patch(palette.selected())
+        } else {
+            Style::default()
+        };
+        let mut x = area.x + 1;
+        for (label, spot, style) in [
+            (save, Spot::Setting(SAVE), style),
+            ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
+        ] {
+            let button = Rect {
+                x,
+                width: label.len() as u16,
+                ..area
+            };
+            mouse.add(button, spot);
+            frame.render_widget(Paragraph::new(label).style(style), button);
+            x = button.right() + 2;
+        }
+    }
+
+    /// The lines below the buttons, and the keys in the last one.
+    fn draw_text(
+        &self,
+        frame: &mut Frame,
+        palette: Palette,
+        [text, keys]: [Rect; 2],
+        help: &str,
+        hint: &str,
+    ) {
+        let strong = Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD);
+        let dim = Style::default().fg(palette.secondary);
+        // What just happened comes before what the field is for.
+        let mut lines = Vec::new();
+        if !self.message.is_empty() {
+            lines.push(Line::styled(self.message.as_str(), strong));
+        }
+        lines.push(Line::styled(help, dim));
+        frame.render_widget(
+            Paragraph::new(lines).wrap(Wrap { trim: false }),
+            Rect {
+                x: text.x + 1,
+                width: text.width - 2,
+                ..text
+            },
+        );
         frame.render_widget(Paragraph::new(format!(" {hint}")).style(dim), keys);
+    }
+
+    fn draw_shortcuts(&self, frame: &mut Frame, palette: Palette, mouse: &Mouse) {
+        let [title, list, buttons, text, keys] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Length(1),
+        ])
+        .areas(frame.area());
+        self.draw_title(frame, palette, mouse, title);
+        let on_button = self.shortcut == keys::COUNT;
+        let inner = crate::panes::pane(frame, list, palette, "Shortcuts", !on_button);
+        let strong = Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD);
+        let dim = Style::default().fg(palette.secondary);
+
+        // A heading, or a shortcut by its index.
+        let mut lines: Vec<Result<usize, &str>> = Vec::new();
+        let mut section = "";
+        for (index, shortcut) in Shortcut::all().enumerate() {
+            if shortcut.section() != section {
+                section = shortcut.section();
+                lines.push(Err(section));
+            }
+            lines.push(Ok(index));
+        }
+        let height = inner.height as usize;
+        let mut first = self.scroll.get();
+        if let Some(at) = lines.iter().position(|line| *line == Ok(self.shortcut)) {
+            // The first of a section comes with its heading.
+            let top = if at > 0 && lines[at - 1].is_err() && height > 1 {
+                at - 1
+            } else {
+                at
+            };
+            first = first.min(top).max((at + 1).saturating_sub(height));
+        }
+        first = first.min(lines.len().saturating_sub(height));
+        self.scroll.set(first);
+
+        // The names take what the longest needs, or half of a narrow window.
+        let longest = Shortcut::all().map(|shortcut| shortcut.label().len()).max();
+        let names = (longest.unwrap_or(0) + 4).min(inner.width as usize * 3 / 5);
+        for (row, line) in inner.rows().zip(lines.into_iter().skip(first)) {
+            let index = match line {
+                Ok(index) => index,
+                Err(section) => {
+                    frame.render_widget(Line::styled(format!(" {section}"), strong), row);
+                    continue;
+                }
+            };
+            let Some(shortcut) = Shortcut::all().nth(index) else {
+                continue;
+            };
+            mouse.add(row, Spot::Shortcut(index));
+            let selected = self.shortcut == index;
+            let name = crate::ui::fit_columns(shortcut.label(), names - 4);
+            // A mark for what is not as it comes, and not only a colour.
+            let changed = self.config.keys.is_changed(shortcut);
+            let mark = if changed { "*" } else { " " };
+            // Every key has a space on both sides, which is marked with it.
+            let mut line = Line::from(Span::styled(
+                format!(" {mark} {name:<w$}", w = names - 4),
+                if selected { strong } else { Style::default() },
+            ));
+            let set = self.config.keys.keys(shortcut);
+            let mut shown: Vec<String> = set.iter().map(|key| format!(" {key} ")).collect();
+            if selected {
+                shown.push(" + ".into());
+                if self.capture {
+                    shown[self.slot] = " press a key… ".into();
+                }
+            } else if set.is_empty() {
+                line.push_span(Span::styled(" — ", dim));
+            }
+            // The selected one is on screen however many there are.
+            let room = (row.width as usize).saturating_sub(line.width());
+            let wide = |keys: &[String]| {
+                keys.iter()
+                    .map(|key| crate::ui::columns(key))
+                    .sum::<usize>()
+            };
+            let mut skipped = 0;
+            while selected && skipped < self.slot && wide(&shown[skipped..=self.slot]) > room {
+                skipped += 1;
+            }
+            for (slot, key) in shown.into_iter().enumerate().skip(skipped) {
+                let area = Rect {
+                    x: row.x + line.width() as u16,
+                    width: crate::ui::columns(&key) as u16,
+                    ..row
+                };
+                mouse.add(area.intersection(row), Spot::ShortcutKey(index, slot));
+                let style = if selected && slot == self.slot {
+                    palette.filled()
+                } else if selected || changed {
+                    strong
+                } else {
+                    dim
+                };
+                line.push_span(Span::styled(key, style));
+            }
+            let style = if selected {
+                palette.selected()
+            } else {
+                Style::default()
+            };
+            frame.render_widget(Paragraph::new(line).style(style), row);
+        }
+
+        self.draw_buttons(frame, palette, mouse, buttons, on_button);
+        let (help, hint) = if self.capture {
+            (
+                "Press the key, with Ctrl or Alt if you like. Your terminal or desktop may keep some keys to itself.",
+                "Esc keep it as it was",
+            )
+        } else if on_button {
+            (
+                self.help_for_saving(),
+                "Enter save · Tab next section · Esc cancel",
+            )
+        } else {
+            (
+                "* marks what you changed. The arrows, Enter, Esc, Tab and Ctrl-C always work as they do. A key given to one shortcut is taken from any other.",
+                "←/→ pick a key · Enter change · a add · Del remove · r reset · Tab next section · Ctrl-S save",
+            )
+        };
+        self.draw_text(frame, palette, [text, keys], help, hint);
     }
 }
 
@@ -970,6 +1359,7 @@ pub fn only_display(a: &Config, b: &Config) -> bool {
 /// Apply the settings that concern only the screen.
 pub fn show(app: &mut App, config: &Config) {
     app.spectrum_style = config.spectrum;
+    app.keys = config.keys.clone();
     app.key_hints = config.key_hints;
     // Saving something else leaves the panel as v made it.
     if app.now_playing_configured != config.now_playing {

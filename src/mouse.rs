@@ -50,6 +50,11 @@ pub enum Spot {
     Setting(usize),
     /// A choice in the settings: on to the next value, or back.
     Step(usize, bool),
+    /// A tab of the settings, and a row of the one with the shortcuts.
+    Tab(crate::settings::Tab),
+    Shortcut(usize),
+    /// One of its keys. The one after the last adds another.
+    ShortcutKey(usize, usize),
 }
 
 /// What the last frame put where. Drawing only borrows the state it draws, so
@@ -151,7 +156,8 @@ impl Mouse {
 }
 
 fn press(app: &mut App, code: KeyCode) -> Action {
-    app.key(KeyEvent::new(code, KeyModifiers::NONE))
+    // These are the keys the panes know, whichever have been chosen.
+    app.act(KeyEvent::new(code, KeyModifiers::NONE))
 }
 
 /// Act on a mouse event. `None` means it changed nothing, so nothing has to be
@@ -162,10 +168,13 @@ pub fn event(app: &mut App, event: MouseEvent) -> Option<Action> {
         return match event.kind {
             MouseEventKind::Down(MouseButton::Left) => settings.mouse(spot, false),
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let up = event.kind == MouseEventKind::ScrollUp;
+                if matches!(spot, Spot::Shortcut(_) | Spot::ShortcutKey(..)) {
+                    return settings.wheel(up);
+                }
                 let Spot::Step(field, _) = spot else {
                     return None;
                 };
-                let up = event.kind == MouseEventKind::ScrollUp;
                 settings.mouse(Spot::Step(field, up), true)
             }
             _ => None,
@@ -424,7 +433,12 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
             app.lyrics_at = start;
             Some(action)
         }
-        Spot::Player | Spot::Setting(_) | Spot::Step(..) => None,
+        Spot::Player
+        | Spot::Setting(_)
+        | Spot::Step(..)
+        | Spot::Tab(_)
+        | Spot::Shortcut(_)
+        | Spot::ShortcutKey(..) => None,
     }
 }
 

@@ -230,7 +230,7 @@ impl ApiClient {
             };
         }
         Err(anyhow!(
-            "Music Assistant is still changing the playlist; press r to look again"
+            "Music Assistant is still changing the playlist; reload it to look again"
         ))
     }
 }

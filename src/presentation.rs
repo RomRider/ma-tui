@@ -825,7 +825,9 @@ pub fn not_sent(app: &mut App, action: &Action) {
         }
         Action::Browse { .. } => app.music.apply(
             app.music.generation,
-            Err("Busy: press r to retry loading music".into()),
+            Err(app
+                .keys
+                .prose("Busy: press {reload} to retry loading music")),
         ),
         Action::LoadDetails { uri, .. } => {
             if let Some(details) = app.details.as_mut().filter(|d| d.uri == *uri) {

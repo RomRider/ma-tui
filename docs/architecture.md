@@ -822,6 +822,9 @@ Verification used local fixtures and the session bus only, not a live server.
 - The settings screen covers everything in the configuration except the player
   identity and the output buffer. Unchanged credentials are neither tested nor
   saved again, so the other settings can be changed while the server is away.
+  Shortcuts have a tab of their own. `keys::Keymap` turns a pressed key into the
+  default key of its shortcut before `App::act` sees it, so panes match on
+  default keys only; the mouse calls `App::act` directly.
   It opens over the running player. Display settings apply at once; album art and
   desktop integration restart the controller; only the server, login, name,
   output and on/off restart the speaker, as does closing the settings after the

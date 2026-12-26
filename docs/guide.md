@@ -45,6 +45,24 @@ curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh
 
 **?** lists the keys in the app, and **/** filters that list.
 
+To change the keys, open the settings (**F2**) and go to the **Shortcuts** tab with
+Ctrl-Left/Right or a click. Left and Right pick one of a shortcut's keys: **Enter**
+changes that key, or adds one on the **+** after the last, and **Delete** removes it.
+**a** adds a key from anywhere in the row and **r** resets the shortcut. A key given to
+one shortcut is taken from any other. The arrows, Enter, Esc, Tab, Page Up/Down, Home,
+End and Ctrl-C always do the same, and so do the keys that only exist in a menu or the
+details. The list under **?** and the hints name the keys you chose. The config file
+holds only what you changed:
+
+```toml
+[keys]
+quit = ["Q", "Ctrl-Q"]
+next = ["Ctrl-Right"]
+stop = []
+```
+
+These are the keys MA-TUI comes with:
+
 | Key | Action |
 | --- | --- |
 | Tab / Shift-Tab | Cycle players, queue, music and search panes, the library and the panels of the search results |

@@ -650,10 +650,33 @@ impl App {
     }
 
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
-        use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
+        use crate::keys::Place;
+        use crossterm::event::KeyEventKind;
         if key.kind == KeyEventKind::Release {
             return Action::None;
         }
+        let place = if let Some(menu) = &self.menu {
+            (menu.prompt.is_none() && !menu.filtering).then_some(Place::Menu)
+        } else if self.details.is_some() {
+            Some(Place::Details)
+        } else {
+            let typing = self.editing || self.narrowing || self.music.filtering;
+            (!typing).then_some(Place::Panes)
+        };
+        let key = match place.filter(|_| self.settings.is_none()) {
+            Some(place) => match self.keys.translate(key, place) {
+                Some(key) => key,
+                None => return Action::None,
+            },
+            // What is typed stays what it is.
+            None => key,
+        };
+        self.act(key)
+    }
+
+    /// Act on one of the keys the shortcuts have by default.
+    pub(crate) fn act(&mut self, key: crossterm::event::KeyEvent) -> Action {
+        use crossterm::event::{KeyCode, KeyModifiers};
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Action::Quit;
         }
@@ -742,7 +765,7 @@ impl App {
                     }
                 }
                 if uris.is_empty() {
-                    self.status = "Select tracks with x first".into();
+                    self.status = self.keys.prose("Select tracks with {select} first");
                     return Action::None;
                 }
                 let title = format!("{} selected tracks", uris.len());
@@ -833,7 +856,7 @@ impl App {
                 Action::None
             }
             KeyCode::Char('q') => Action::Quit,
-            KeyCode::F(3) | KeyCode::Char('b') => {
+            KeyCode::Char('b') => {
                 // The library has its own pane there, so asking again from the
                 // table leads to it however deep the page is.
                 if self.focus == Focus::Music && self.content == Focus::Music {
@@ -860,7 +883,7 @@ impl App {
                 Action::None
             }
             KeyCode::F(2) => Action::OpenSettings,
-            KeyCode::Char('?') | KeyCode::F(1) => {
+            KeyCode::Char('?') => {
                 crate::help::open(self);
                 Action::None
             }
@@ -949,7 +972,7 @@ impl App {
                 self.music.home();
                 self.focus = Focus::Music;
                 self.content = Focus::Music;
-                self.key(key)
+                self.act(key)
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
@@ -1005,9 +1028,9 @@ impl App {
                     })
                 }
             }
-            KeyCode::Char(' ') | KeyCode::Char('p') => Action::Toggle,
-            KeyCode::Char('n') | KeyCode::Char('>') | KeyCode::Char('.') => Action::Next,
-            KeyCode::Char('<') | KeyCode::Char(',') => Action::Previous,
+            KeyCode::Char(' ') => Action::Toggle,
+            KeyCode::Char('>') => Action::Next,
+            KeyCode::Char('<') => Action::Previous,
             KeyCode::Char('(') => self.chapter(false),
             KeyCode::Char(')') => self.chapter(true),
             KeyCode::Char('s') => Action::Command(crate::controls::Command::Player {
@@ -1046,7 +1069,7 @@ impl App {
                     })
                     .unwrap_or(Action::None)
             }
-            KeyCode::Char('+') | KeyCode::Char('=') | KeyCode::Char('-') => {
+            KeyCode::Char('+') | KeyCode::Char('-') => {
                 Action::Command(crate::controls::Command::Player {
                     name: if key.code == KeyCode::Char('-') {
                         "volume_down"
@@ -1297,6 +1320,8 @@ pub struct App {
     pub track_action: crate::config::TrackAction,
     /// Where the last frame put things, for the mouse.
     pub mouse: crate::mouse::Mouse,
+    /// The keys of the shortcuts, from configuration.
+    pub keys: crate::keys::Keymap,
     /// Name the keys at the bottom; off leaves one status line.
     pub key_hints: bool,
     /// Whether the now playing panel is wanted, and what the configuration
@@ -1391,6 +1416,7 @@ impl Default for App {
             source: crate::config::Source::default(),
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
+            keys: Default::default(),
             key_hints: true,
             now_playing: false,
             now_playing_configured: false,
@@ -1551,6 +1577,7 @@ fn takes_input(app: &App) -> bool {
 }
 
 /// Keys for the focused pane, with transport controls when they are active.
+/// Shortcuts are written as `Keymap::hints` reads them.
 fn hints(app: &App) -> &'static str {
     if let Some(menu) = &app.menu {
         return if menu.prompt.is_some() {
@@ -1575,36 +1602,36 @@ fn hints(app: &App) -> &'static str {
     }
     match app.focus {
         Focus::Players => {
-            "Enter select speaker · Up/Down move · Tab change pane · b music · / search · F2 settings"
+            "Enter select speaker · Up/Down move · Tab change pane · {library} music · {search} search · {settings} settings"
         }
         Focus::Queue => {
-            "Enter play item · P item menu · Delete remove item · Shift-J/K move item · c clear queue · r reload · Tab change pane · b music"
+            "Enter play item · {item_menu} item menu · {remove} remove item · {move_down}/{move_up} move item · {clear_queue} clear queue · {reload} reload · Tab change pane · {library} music"
         }
         Focus::Music if matches!(&app.music.page.target, crate::music::Target::Library { .. }) => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · [/] previous/next page · o sort · t filter · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {previous_page}/{next_page} previous/next page · {sort} sort · {filter} filter · {search} search · Tab change pane"
         }
         Focus::Music if matches!(&app.music.page.target, crate::music::Target::Podcast { .. }) => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · Esc back · r reload · [/] previous/next page · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · Esc back · {reload} reload · {previous_page}/{next_page} previous/next page · {search} search · Tab change pane"
         }
         Focus::Music if app.music.page.editable_playlist().is_some() => {
-            "Enter open/play menu · P playback menu · H play from here · Delete remove track · Shift-J/K move track · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {play_from_here} play from here · {remove} remove track · {move_down}/{move_up} move track · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Music if app.music.page.is_ordered_collection() => {
-            "Enter open/play menu · P playback menu · H play from here · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {play_from_here} play from here · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Library => "Enter open · Up/Down move · Esc back to the page · Tab change pane",
         Focus::Music => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Search => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · / search · Esc back · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · {search} search · Esc back · Tab change pane"
         }
     }
 }
 
-const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
+const TRANSPORT_HINTS: &str = "{play_pause*} pause/resume · {previous}/{next} previous/next · {stop} stop · {volume_up}/{volume_down} volume · {mute} mute · {shuffle} shuffle · {repeat} repeat · {lyrics} lyrics · {controls} controls · {help} help";
 /// The same keys while the playing item has chapters to move between.
-const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
+const CHAPTER_HINTS: &str = "{play_pause*} pause/resume · {previous}/{next} previous/next · {previous_chapter}/{next_chapter} chapter · {stop} stop · {volume_up}/{volume_down} volume · {mute} mute · {shuffle} shuffle · {repeat} repeat · {lyrics} lyrics · {controls} controls · {help} help";
 
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
@@ -1623,6 +1650,7 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
         .into_iter()
         .filter(|group| !group.is_empty())
     {
+        let group = app.keys.hints(group);
         let mut row = String::new();
         for label in group.split(" · ") {
             if !row.is_empty() && row.chars().count() + 3 + label.chars().count() > width {
@@ -1673,24 +1701,26 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
         match app.focus {
             Focus::Players => [
                 "Enter select speaker · Tab change pane",
-                "b music · / search · F2 settings",
+                "{library} music · {search} search · {settings} settings",
             ],
             Focus::Queue => [
-                "Enter play item · c clear queue",
-                "Delete remove item · Shift-J/K move item",
+                "Enter play item · {clear_queue} clear queue",
+                "{remove} remove item · {move_down}/{move_up} move item",
             ],
             Focus::Music | Focus::Search | Focus::Library => [
-                "Enter open/play menu · P playback menu",
-                "A replace/add selected · a add item / choose queue",
+                "Enter open/play menu · {item_menu} playback menu",
+                "{selected} replace/add selected · {add} add item / choose queue",
             ],
         }
     };
-    let compact_transport = (!transport.is_empty()).then_some("Space/p pause/resume · ? help");
+    let compact_transport =
+        (!transport.is_empty()).then_some("{play_pause*} pause/resume · {help} help");
     compact
         .into_iter()
         .chain(compact_transport)
+        .map(|row| app.keys.hints(row))
+        .filter(|row| !row.is_empty())
         .take(max_rows)
-        .map(str::to_owned)
         .collect()
 }
 
@@ -1735,15 +1765,17 @@ pub enum Search {
 }
 
 impl Search {
-    pub fn note(&self) -> Option<String> {
+    pub fn note(&self, keys: &crate::keys::Keymap) -> Option<String> {
         match self {
             Self::Idle => None,
             Self::Waiting(query) => Some(format!("Searching for “{query}”…")),
             Self::Nothing(query) => Some(format!(
-                "Nothing found for “{query}”. Press / to change the search."
+                "Nothing found for “{query}”. {}",
+                keys.prose("Press {search} to change the search.")
             )),
             Self::Failed(error) => Some(format!(
-                "Search failed: {error}. Press / and Enter to try again."
+                "Search failed: {error}. {}",
+                keys.prose("Press {search} and Enter to try again.")
             )),
         }
     }

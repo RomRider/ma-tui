@@ -3,6 +3,7 @@
 //! The library is the browser's home page, so it stays in the sidebar while what
 //! was opened from it fills the table, and going back leads to it.
 use crate::{
+    keys::Shortcut,
     mouse::{Pane, Spot},
     music::{Media, Target, PAGE_SIZE},
     now_playing, source,
@@ -174,6 +175,15 @@ fn draw_update(frame: &mut Frame, app: &App, area: Rect) {
     app.mouse.add(place, Spot::Update);
 }
 
+/// How a box at the top says which key leads to it. A character by itself
+/// would pass for something in the box.
+fn typed(app: &App, shortcut: Shortcut) -> String {
+    match app.keys.name(shortcut) {
+        Some(key) if key.chars().count() == 1 => format!("Type {key}"),
+        key => key.unwrap_or_default(),
+    }
+}
+
 fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
     let palette = app.palette;
     // A wide window has the queue on screen anyway, and a very narrow one needs
@@ -202,19 +212,19 @@ fn draw_top(frame: &mut Frame, app: &App, area: Rect, queue: bool, wide: bool) {
     let line = if app.editing {
         Line::raw(format!("{}▏", app.query))
     } else if app.query.is_empty() {
-        Line::styled("Type /", dim)
+        Line::styled(typed(app, Shortcut::Search), dim)
     } else {
         Line::styled(app.query.as_str(), dim)
     };
     frame.render_widget(Paragraph::new(line), search);
     let boxes = [
-        (parts[1], "Queue", "F4", queue),
-        (parts[2], "Help", "Type ?", false),
-        (parts[3], "Settings", "F2", false),
+        (parts[1], "Queue", Shortcut::Queue, queue),
+        (parts[2], "Help", Shortcut::Help, false),
+        (parts[3], "Settings", Shortcut::Settings, false),
     ];
-    for (area, title, key, on) in boxes.into_iter().skip(usize::from(!button)) {
+    for (area, title, shortcut, on) in boxes.into_iter().skip(usize::from(!button)) {
         let inner = pane(frame, area, palette, title, on);
-        frame.render_widget(Paragraph::new(key).style(dim), inner);
+        frame.render_widget(Paragraph::new(typed(app, shortcut)).style(dim), inner);
     }
 }
 
@@ -534,8 +544,8 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let outer = area;
     let area = pane(frame, area, palette, &title, focused);
     if app.queue.is_empty() {
-        let text = "Nothing queued. Open something from the library, or press / to search.";
-        return notice(frame, area, palette, text);
+        let text = "Nothing queued. Open something from the library, or press {search} to search.";
+        return notice(frame, area, palette, &app.keys.prose(text));
     }
     filter_label(frame, app, outer, Pane::Queue, focused);
     if among.is_empty() {
@@ -677,9 +687,9 @@ fn draw_search(frame: &mut Frame, app: &App, area: Rect) {
             area,
             app.palette,
             app.search
-                .note()
-                .as_deref()
-                .unwrap_or("Press / to search every provider."),
+                .note(&app.keys)
+                .unwrap_or_else(|| app.keys.prose("Press {search} to search every provider."))
+                .as_str(),
         );
     }
     let panels = app.search_panels();
