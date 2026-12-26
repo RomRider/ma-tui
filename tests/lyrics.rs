@@ -671,7 +671,8 @@ fn a_big_player_is_at_the_top_with_several_lines_of_lyrics() {
     app.player_size = PlayerSize::Big;
     let rows = drawn(&mut app, 120, 40);
     let shown = rows.join("\n");
-    assert!(at(&rows, "Short title") < at(&rows, "Search"), "{shown}");
+    assert!(at(&rows, "Short title") > at(&rows, "Search"), "{shown}");
+    assert!(at(&rows, "Short title") < at(&rows, "Library"), "{shown}");
     // The title and the lyrics are beside each other, the buttons below both.
     for n in 3..=9 {
         assert!(shown.contains(&format!("Sung {n:02}")), "{n}\n{shown}");
@@ -687,7 +688,9 @@ fn a_big_player_is_at_the_top_with_several_lines_of_lyrics() {
     for (width, height) in [(50, 16), (60, 24), (90, 23), (100, 24), (200, 60)] {
         let rows = drawn(&mut app, width, height);
         let shown = rows.join("\n");
-        assert_eq!(at(&rows, "Short title"), Some(1), "{shown}");
+        // A low window has no search row above it.
+        let first = if height >= 20 { 4 } else { 1 };
+        assert_eq!(at(&rows, "Short title"), Some(first), "{shown}");
         assert!(shown.contains("0:25/"), "{shown}");
     }
     // The panel has the lyrics instead of the player, not as well.

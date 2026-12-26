@@ -1,5 +1,5 @@
 //! The screen: a library sidebar, one table, and the player at the bottom or,
-//! when it is a big one, at the top.
+//! when it is a big one, below the search.
 //!
 //! The library is the browser's home page, so it stays in the sidebar while what
 //! was opened from it fills the table, and going back leads to it.
@@ -51,9 +51,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     } else {
         Vec::new()
     };
-    let [above, top_row, middle, below, hint_rows] = Layout::vertical([
-        Constraint::Length(if on_top { player } else { 0 }),
+    let [top_row, above, middle, below, hint_rows] = Layout::vertical([
         Constraint::Length(top),
+        Constraint::Length(if on_top { player } else { 0 }),
         Constraint::Min(3),
         Constraint::Length(if on_top { 0 } else { player }),
         Constraint::Length(hints.len() as u16),
