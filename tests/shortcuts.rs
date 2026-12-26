@@ -190,9 +190,19 @@ fn a_key_is_set_added_removed_and_reset_in_the_settings() {
     press(&mut app, KeyCode::Tab);
     assert!(settings(&app).message.contains("Tab always"));
     press(&mut app, KeyCode::Char('x'));
+    // Another shortcut has it, so nothing happens without a yes.
+    let shown = screen(&mut app, 110, 30).join("\n");
+    for text in ["x is used for \"Select a track\"", "no key left", "[ Yes ]"] {
+        assert!(shown.contains(text), "{text}\n{shown}");
+    }
+    assert_eq!(ctrl(&mut app, KeyCode::Char('s')), Action::None);
+    assert_eq!(press(&mut app, KeyCode::Esc), Action::None);
+    assert!(settings(&app).config.keys.is_default());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('x'));
+    press(&mut app, KeyCode::Char('y'));
     assert_eq!(names(&app, Shortcut::Quit), "x");
     assert_eq!(names(&app, Shortcut::Select), "—");
-    assert!(settings(&app).message.contains("Select a track"));
     press(&mut app, KeyCode::Char('a'));
     ctrl(&mut app, KeyCode::Char('s'));
     assert_eq!(names(&app, Shortcut::Quit), "x  Ctrl-S");
@@ -356,4 +366,40 @@ fn key_event(name: &str) -> KeyEvent {
         KeyCode::Char(char),
         KeyModifiers::CONTROL | KeyModifiers::ALT,
     )
+}
+
+#[test]
+fn a_reset_asks_too_and_the_buttons_answer() {
+    let mut app = editing(Shortcut::Library);
+    let keys = &mut app.settings.as_mut().unwrap().config.keys;
+    keys.set(Shortcut::Quit, vec![key("b")]).unwrap();
+    let click = |app: &mut App, text: &str| {
+        let rows = screen(app, 110, 30);
+        let mut rows = rows.iter().enumerate();
+        let (y, column) = rows
+            .find_map(|(y, row)| Some((y, row[..row.find(text)?].chars().count())))
+            .unwrap();
+        let event = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: column as u16,
+            row: y as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        ma_tui::mouse::event(app, event)
+    };
+    let names = |app: &App, shortcut| settings(app).config.keys.names(shortcut);
+    // Anything but the button is a no, and does nothing else.
+    for no in ["[ No ]", "General"] {
+        press(&mut app, KeyCode::Char('r'));
+        assert_eq!(click(&mut app, no), Some(Action::None));
+        assert_eq!(names(&app, Shortcut::Library), "F3");
+        assert!(settings(&app).tab == Tab::Shortcuts);
+    }
+    press(&mut app, KeyCode::Char('r'));
+    click(&mut app, "[ Yes ]");
+    assert_eq!(names(&app, Shortcut::Library), "b  F3");
+    assert_eq!(names(&app, Shortcut::Quit), "—");
+    // Its own keys are no reason to ask.
+    press(&mut app, KeyCode::Char('r'));
+    assert!(!screen(&mut app, 110, 30).concat().contains("[ Yes ]"));
 }

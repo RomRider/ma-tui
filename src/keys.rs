@@ -167,7 +167,7 @@ impl Shortcut {
         TABLE[self as usize].3
     }
 
-    fn defaults(self) -> &'static [Key] {
+    pub fn defaults(self) -> &'static [Key] {
         TABLE[self as usize].4
     }
 

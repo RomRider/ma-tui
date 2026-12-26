@@ -112,6 +112,13 @@ pub enum Tab {
 
 const TABS: [(Tab, &str); 2] = [(Tab::General, "General"), (Tab::Shortcuts, "Shortcuts")];
 
+/// The keys the selected shortcut is to have, some of which others have now.
+struct Taking {
+    keys: Vec<Key>,
+    slot: usize,
+    question: String,
+}
+
 pub struct Settings {
     pub config: Config,
     pub username: String,
@@ -131,6 +138,8 @@ pub struct Settings {
     slot: usize,
     /// Whether the next key pressed is for that place.
     capture: bool,
+    /// What waits for a yes, because it takes keys from other shortcuts.
+    taking: Option<Taking>,
     /// The first line of the shortcuts on screen, so that a click does not
     /// move them.
     scroll: std::cell::Cell<usize>,
@@ -213,6 +222,7 @@ impl Settings {
             shortcut: 0,
             slot: 0,
             capture: false,
+            taking: None,
             scroll: Default::default(),
         }
     }
@@ -320,6 +330,14 @@ impl Settings {
     }
 
     pub fn key(&mut self, key: KeyEvent) -> Action {
+        if self.taking.is_some() {
+            match key.code {
+                KeyCode::Char('y' | 'Y') | KeyCode::Enter => self.answer(true),
+                KeyCode::Char('n' | 'N') | KeyCode::Esc => self.answer(false),
+                _ => {}
+            }
+            return Action::None;
+        }
         if self.capture {
             self.take(key);
             return Action::None;
@@ -427,8 +445,8 @@ impl Settings {
                         }
                     }
                     KeyCode::Char('r') => {
-                        result = self.config.keys.reset(shortcut);
-                        self.slot = 0;
+                        self.give(shortcut, shortcut.defaults().to_vec(), 0);
+                        return Action::None;
                     }
                     _ => return Action::None,
                 }
@@ -457,9 +475,7 @@ impl Settings {
             return;
         }
         self.capture = false;
-        let map = &mut self.config.keys;
-        let before = map.owner(key).filter(|owner| *owner != shortcut);
-        let mut keys = map.keys(shortcut);
+        let mut keys = self.config.keys.keys(shortcut);
         match keys.iter().position(|one| *one == key) {
             // It has that one already, so there is one less to have.
             Some(at) if at != self.slot && self.slot < keys.len() => {
@@ -469,20 +485,58 @@ impl Settings {
             None if self.slot < keys.len() => keys[self.slot] = key,
             None => keys.push(key),
         }
-        let at = keys.iter().position(|one| *one == key);
-        self.message = match (map.set(shortcut, keys), before) {
-            (Err(error), _) => error.into(),
-            (Ok(()), Some(before)) => {
-                let left = match map.name(before) {
+        let at = keys.iter().position(|one| *one == key).unwrap_or(0);
+        self.give(shortcut, keys, at);
+    }
+
+    /// Let the shortcut have these keys and select one of them, after asking
+    /// if another shortcut has any of them.
+    fn give(&mut self, shortcut: Shortcut, keys: Vec<Key>, slot: usize) {
+        let map = &self.config.keys;
+        let mut new = map.clone();
+        if let Err(error) = new.set(shortcut, keys.clone()) {
+            self.message = error.into();
+            return;
+        }
+        let taken: Vec<String> = keys
+            .iter()
+            .filter_map(|key| {
+                let owner = map.owner(*key).filter(|owner| *owner != shortcut)?;
+                let left = match new.name(owner) {
                     Some(_) => "",
-                    None => ", which has no key now",
+                    None => ", which would have no key left",
                 };
-                format!("{key} was taken from \"{}\"{left}.", before.label())
-            }
-            (Ok(()), None) => String::new(),
+                Some(format!("{key} is used for \"{}\"{left}.", owner.label()))
+            })
+            .collect();
+        self.message.clear();
+        if taken.is_empty() {
+            self.config.keys = new;
+            self.slot = slot;
+            return;
+        }
+        self.taking = Some(Taking {
+            keys,
+            slot,
+            question: format!(
+                "{} Use it for \"{}\" instead?",
+                taken.join(" "),
+                shortcut.label()
+            ),
+        });
+    }
+
+    /// Do what was asked about, or leave everything as it was.
+    fn answer(&mut self, yes: bool) {
+        let Some(taking) = self.taking.take().filter(|_| yes) else {
+            return;
         };
-        if map.owner(key) == Some(shortcut) {
-            self.slot = at.unwrap_or(0);
+        let Some(shortcut) = Shortcut::all().nth(self.shortcut) else {
+            return;
+        };
+        match self.config.keys.set(shortcut, taking.keys) {
+            Ok(()) => self.slot = taking.slot,
+            Err(error) => self.message = error.into(),
         }
     }
 
@@ -504,7 +558,7 @@ impl Settings {
     }
 
     pub fn wheel(&mut self, up: bool) -> Option<Action> {
-        if self.busy || self.capture {
+        if self.busy || self.capture || self.taking.is_some() {
             return None;
         }
         self.shortcut = if up {
@@ -526,6 +580,14 @@ impl Settings {
     /// Act on a click. The wheel changes the choice under the pointer, but
     /// only of the selected field, so passing over the form alters nothing.
     pub fn mouse(&mut self, spot: Spot, wheel: bool) -> Option<Action> {
+        if self.taking.is_some() {
+            if wheel {
+                return None;
+            }
+            // Only the button says yes; a click anywhere else is a no.
+            self.answer(spot == Spot::Key(KeyCode::Enter));
+            return Some(Action::None);
+        }
         if spot == Spot::Key(KeyCode::Esc) && !wheel {
             return Some(Action::CloseSettings);
         }
@@ -983,10 +1045,18 @@ impl Settings {
             Style::default()
         };
         let mut x = area.x + 1;
-        for (label, spot, style) in [
-            (save, Spot::Setting(SAVE), style),
-            ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
-        ] {
+        let buttons = if self.taking.is_some() {
+            [
+                ("[ Yes ]", Spot::Key(KeyCode::Enter), strong),
+                ("[ No ]", Spot::Key(KeyCode::Esc), Style::default()),
+            ]
+        } else {
+            [
+                (save, Spot::Setting(SAVE), style),
+                ("[ Cancel ]", Spot::Key(KeyCode::Esc), Style::default()),
+            ]
+        };
+        for (label, spot, style) in buttons {
             let button = Rect {
                 x,
                 width: label.len() as u16,
@@ -1013,10 +1083,14 @@ impl Settings {
         let dim = Style::default().fg(palette.secondary);
         // What just happened comes before what the field is for.
         let mut lines = Vec::new();
-        if !self.message.is_empty() {
-            lines.push(Line::styled(self.message.as_str(), strong));
+        if let Some(taking) = &self.taking {
+            lines.push(Line::styled(taking.question.as_str(), strong));
+        } else {
+            if !self.message.is_empty() {
+                lines.push(Line::styled(self.message.as_str(), strong));
+            }
+            lines.push(Line::styled(help, dim));
         }
-        lines.push(Line::styled(help, dim));
         frame.render_widget(
             Paragraph::new(lines).wrap(Wrap { trim: false }),
             Rect {
@@ -1140,7 +1214,9 @@ impl Settings {
         }
 
         self.draw_buttons(frame, palette, mouse, buttons, on_button);
-        let (help, hint) = if self.capture {
+        let (help, hint) = if self.taking.is_some() {
+            ("", "y yes · n no")
+        } else if self.capture {
             (
                 "Press the key, with Ctrl or Alt if you like. Your terminal or desktop may keep some keys to itself.",
                 "Esc keep it as it was",
@@ -1152,7 +1228,7 @@ impl Settings {
             )
         } else {
             (
-                "* marks what you changed. The arrows, Enter, Esc, Tab and Ctrl-C always work as they do. A key given to one shortcut is taken from any other.",
+                "* marks what you changed. The arrows, Enter, Esc, Tab and Ctrl-C always work as they do. A key can only be used once; you are asked before it is taken from another shortcut.",
                 "←/→ pick a key · Enter change · a add · Del remove · r reset · Tab next section · Ctrl-S save",
             )
         };
