@@ -18,8 +18,8 @@ release marked as the latest. They rely on the names of the archive, of the dire
 in it and of `SHA256SUMS`, and installed copies keep the script they came with, so do
 not change those names. The same goes for the formula in
 [RomRider/homebrew-tap](https://github.com/RomRider/homebrew-tap), whose own workflow
-looks for a new release every six hours. GitHub pauses it after 60 days without a commit
-there; turn it back on in the Actions tab.
+looks for a new release every six hours. It also makes an empty commit after 40 days
+without one, because GitHub turns schedules off after 60.
 
 The repository setting "Allow GitHub Actions to create and approve pull requests"
 has to be on. The fork has its own version numbers, so when merging from the
