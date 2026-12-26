@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/RomRider/ma-tui/compare/v2.0.0...v2.1.0) (2026-12-26)
+
+
+### Features
+
+* install script, update check and ma-tui update ([#3](https://github.com/RomRider/ma-tui/issues/3)) ([02a442a](https://github.com/RomRider/ma-tui/commit/02a442a114ceb1d7830952042655ae0631a6f210))
+* releases for ARM64 ([#4](https://github.com/RomRider/ma-tui/issues/4)) ([0948498](https://github.com/RomRider/ma-tui/commit/09484985fdd6567ff56025bf1d7aee7e03fbb430))
+
 ## [2.0.0](https://github.com/RomRider/ma-tui/compare/v1.3.0...v2.0.0) (2026-12-25)
 
 
