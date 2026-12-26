@@ -137,10 +137,9 @@ pub enum Action {
         uri: String,
         change: crate::playlists::Change,
     },
-    /// Ask before doing `action`, in a menu whose first entry does nothing.
+    /// Ask before doing `action`.
     Confirm {
         title: String,
-        yes: String,
         action: Box<Action>,
     },
     /// Replace the queue with an audiobook, starting at the chapter the
@@ -630,6 +629,9 @@ impl App {
 
     /// Pasted text never becomes shortcuts, field navigation or submission.
     pub fn paste(&mut self, text: &str) {
+        if self.asking.is_some() {
+            return;
+        }
         if let Some(settings) = &mut self.settings {
             settings.paste(text);
         } else if let Some(menu) = &mut self.menu {
@@ -650,6 +652,7 @@ impl App {
     }
 
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
+        use crate::keys::Place;
         use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
         if key.kind == KeyEventKind::Release {
             return Action::None;
@@ -657,6 +660,92 @@ impl App {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Action::Quit;
         }
+        if let Some(asking) = &mut self.asking {
+            let answer = asking.popup.key(key).or_else(|| {
+                // Asking to quit again is changing one's mind.
+                let key = crate::keys::Key::of(key);
+                (asking.action == Action::Quit
+                    && self.keys.owner(key) == Some(crate::keys::Shortcut::Quit))
+                .then_some(false)
+            });
+            return answer.map_or(Action::None, |yes| self.answer(yes));
+        }
+        let place = if let Some(menu) = &self.menu {
+            (menu.prompt.is_none() && !menu.filtering).then_some(Place::Menu)
+        } else if self.details.is_some() {
+            Some(Place::Details)
+        } else {
+            let typing = self.editing || self.narrowing || self.music.filtering;
+            (!typing).then_some(Place::Panes)
+        };
+        let key = match place.filter(|_| self.settings.is_none()) {
+            Some(place) => match self.keys.translate(key, place) {
+                Some(key) => key,
+                None => return Action::None,
+            },
+            // What is typed stays what it is.
+            None => key,
+        };
+        self.act(key)
+    }
+
+    /// Ask whether to quit, and say so if music ends with it. Leaving needs
+    /// neither the server nor a speaker.
+    fn ask_to_quit(&mut self) {
+        let own = self.local_endpoint.as_deref();
+        let playing = own
+            .filter(|_| !self.speaker_elsewhere)
+            .is_some_and(|endpoint| {
+                self.players.iter().any(|player| {
+                    player.state == "playing"
+                        && crate::presentation::matches_endpoint(player, endpoint)
+                })
+            });
+        let mut lines = vec!["Do you want to quit MA-TUI?".into()];
+        if playing {
+            lines.push("This stops the music on this computer.".into());
+        }
+        self.asking = Some(Asking {
+            popup: crate::popup::Popup::new("Quit", lines),
+            action: Action::Quit,
+            player: None,
+        });
+    }
+
+    /// Ask before something that cannot be undone.
+    pub(crate) fn ask(&mut self, question: String, action: Action) {
+        self.asking = Some(Asking {
+            popup: crate::popup::Popup::careful("Are you sure?", vec![question]),
+            action,
+            player: self.selected_id.clone(),
+        });
+    }
+
+    /// Do what was asked about, unless it is a no or no longer possible.
+    pub(crate) fn answer(&mut self, yes: bool) -> Action {
+        let Some(asking) = self.asking.take().filter(|_| yes) else {
+            return Action::None;
+        };
+        if asking.action == Action::Quit {
+            return Action::Quit;
+        }
+        let same_player = !asking.action.needs_player()
+            || (asking.player == self.selected_id
+                && self
+                    .players
+                    .iter()
+                    .any(|p| Some(&p.id) == asking.player.as_ref() && p.available));
+        if !self.connected || !same_player {
+            self.status = "Not done: what it was about has changed".into();
+            return Action::None;
+        }
+        self.music.edit_sent(&asking.action);
+        asking.action
+    }
+
+    /// Act on one of the keys the shortcuts have by default.
+    pub(crate) fn act(&mut self, key: crossterm::event::KeyEvent) -> Action {
+        use crossterm::event::{KeyCode, KeyModifiers};
         if let Some(settings) = &mut self.settings {
             return settings.key(key);
         }
@@ -742,7 +831,7 @@ impl App {
                     }
                 }
                 if uris.is_empty() {
-                    self.status = "Select tracks with x first".into();
+                    self.status = self.keys.prose("Select tracks with {select} first");
                     return Action::None;
                 }
                 let title = format!("{} selected tracks", uris.len());
@@ -829,11 +918,11 @@ impl App {
         }
         match key.code {
             KeyCode::Char('q') if self.confirm_quit => {
-                self.menu = Some(crate::controls::Menu::quit(self));
+                self.ask_to_quit();
                 Action::None
             }
             KeyCode::Char('q') => Action::Quit,
-            KeyCode::F(3) | KeyCode::Char('b') => {
+            KeyCode::Char('b') => {
                 // The library has its own pane there, so asking again from the
                 // table leads to it however deep the page is.
                 if self.focus == Focus::Music && self.content == Focus::Music {
@@ -860,7 +949,7 @@ impl App {
                 Action::None
             }
             KeyCode::F(2) => Action::OpenSettings,
-            KeyCode::Char('?') | KeyCode::F(1) => {
+            KeyCode::Char('?') => {
                 crate::help::open(self);
                 Action::None
             }
@@ -949,7 +1038,7 @@ impl App {
                 self.music.home();
                 self.focus = Focus::Music;
                 self.content = Focus::Music;
-                self.key(key)
+                self.act(key)
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
@@ -998,16 +1087,14 @@ impl App {
                     self.status = "No active queue for this player yet".into();
                     Action::None
                 } else {
-                    Action::Command(crate::controls::Command::Queue {
-                        id: self.queue_id.clone(),
-                        name: "clear",
-                        args: serde_json::json!({}),
-                    })
+                    let clear = crate::controls::clear(&self.queue_id);
+                    self.ask(crate::controls::CLEAR.into(), clear);
+                    Action::None
                 }
             }
-            KeyCode::Char(' ') | KeyCode::Char('p') => Action::Toggle,
-            KeyCode::Char('n') | KeyCode::Char('>') | KeyCode::Char('.') => Action::Next,
-            KeyCode::Char('<') | KeyCode::Char(',') => Action::Previous,
+            KeyCode::Char(' ') => Action::Toggle,
+            KeyCode::Char('>') => Action::Next,
+            KeyCode::Char('<') => Action::Previous,
             KeyCode::Char('(') => self.chapter(false),
             KeyCode::Char(')') => self.chapter(true),
             KeyCode::Char('s') => Action::Command(crate::controls::Command::Player {
@@ -1046,7 +1133,7 @@ impl App {
                     })
                     .unwrap_or(Action::None)
             }
-            KeyCode::Char('+') | KeyCode::Char('=') | KeyCode::Char('-') => {
+            KeyCode::Char('+') | KeyCode::Char('-') => {
                 Action::Command(crate::controls::Command::Player {
                     name: if key.code == KeyCode::Char('-') {
                         "volume_down"
@@ -1117,6 +1204,14 @@ pub(crate) fn append_paste(value: &mut String, text: &str, limit: usize) -> bool
     }
     value.push_str(&text);
     true
+}
+
+/// A question, and what a yes to it does.
+pub struct Asking {
+    pub popup: crate::popup::Popup,
+    action: Action,
+    /// The player it was about.
+    player: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -1297,6 +1392,8 @@ pub struct App {
     pub track_action: crate::config::TrackAction,
     /// Where the last frame put things, for the mouse.
     pub mouse: crate::mouse::Mouse,
+    /// The keys of the shortcuts, from configuration.
+    pub keys: crate::keys::Keymap,
     /// Name the keys at the bottom; off leaves one status line.
     pub key_hints: bool,
     /// Whether the now playing panel is wanted, and what the configuration
@@ -1318,6 +1415,8 @@ pub struct App {
     pub panel_fits: bool,
     /// Ask before `q` quits, from configuration.
     pub confirm_quit: bool,
+    /// The question on screen, which has the keys.
+    pub asking: Option<Asking>,
     /// Set while drawing when the spectrum is on screen. It is driven by the
     /// audio rather than by state changes, so it needs frames of its own; the
     /// rest of the interface still costs nothing when nothing has changed.
@@ -1391,6 +1490,7 @@ impl Default for App {
             source: crate::config::Source::default(),
             track_action: crate::config::TrackAction::default(),
             mouse: crate::mouse::Mouse::default(),
+            keys: Default::default(),
             key_hints: true,
             now_playing: false,
             now_playing_configured: false,
@@ -1402,6 +1502,7 @@ impl Default for App {
             lyrics: None,
             panel_fits: true,
             confirm_quit: false,
+            asking: None,
             scrolling: false,
             animating: false,
         }
@@ -1454,10 +1555,18 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
                 .style(Style::default().fg(palette.accent)),
             area,
         );
+        if let Some(Asking { popup, .. }) = &app.asking {
+            popup.draw(frame, palette, &app.mouse);
+        }
         return;
     }
     app.settle();
     crate::panes::draw(frame, app, area);
+    if let Some(Asking { popup, .. }) = &app.asking {
+        let covered = popup.draw(frame, palette, &app.mouse);
+        // The pixels of a cover would lie on top of it.
+        app.artwork_area = app.artwork_area.filter(|art| !art.intersects(covered));
+    }
 }
 
 /// Said when that one has gone.
@@ -1543,7 +1652,8 @@ pub(crate) fn status_line(app: &App) -> String {
 /// Whether a menu, the details view or a text field has the keys, which work
 /// differently there.
 fn takes_input(app: &App) -> bool {
-    app.menu.is_some()
+    app.asking.is_some()
+        || app.menu.is_some()
         || app.details.is_some()
         || app.music.filtering
         || app.narrowing
@@ -1551,7 +1661,11 @@ fn takes_input(app: &App) -> bool {
 }
 
 /// Keys for the focused pane, with transport controls when they are active.
+/// Shortcuts are written as `Keymap::hints` reads them.
 fn hints(app: &App) -> &'static str {
+    if app.asking.is_some() {
+        return crate::popup::HINT;
+    }
     if let Some(menu) = &app.menu {
         return if menu.prompt.is_some() {
             "Enter submit input · Esc cancel input"
@@ -1575,36 +1689,36 @@ fn hints(app: &App) -> &'static str {
     }
     match app.focus {
         Focus::Players => {
-            "Enter select speaker · Up/Down move · Tab change pane · b music · / search · F2 settings"
+            "Enter select speaker · Up/Down move · Tab change pane · {library} music · {search} search · {settings} settings"
         }
         Focus::Queue => {
-            "Enter play item · P item menu · Delete remove item · Shift-J/K move item · c clear queue · r reload · Tab change pane · b music"
+            "Enter play item · {item_menu} item menu · {remove} remove item · {move_down}/{move_up} move item · {clear_queue} clear queue · {reload} reload · Tab change pane · {library} music"
         }
         Focus::Music if matches!(&app.music.page.target, crate::music::Target::Library { .. }) => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · [/] previous/next page · o sort · t filter · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {previous_page}/{next_page} previous/next page · {sort} sort · {filter} filter · {search} search · Tab change pane"
         }
         Focus::Music if matches!(&app.music.page.target, crate::music::Target::Podcast { .. }) => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · Esc back · r reload · [/] previous/next page · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · Esc back · {reload} reload · {previous_page}/{next_page} previous/next page · {search} search · Tab change pane"
         }
         Focus::Music if app.music.page.editable_playlist().is_some() => {
-            "Enter open/play menu · P playback menu · H play from here · Delete remove track · Shift-J/K move track · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {play_from_here} play from here · {remove} remove track · {move_down}/{move_up} move track · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Music if app.music.page.is_ordered_collection() => {
-            "Enter open/play menu · P playback menu · H play from here · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {play_from_here} play from here · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Library => "Enter open · Up/Down move · Esc back to the page · Tab change pane",
         Focus::Music => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · Esc back · r reload · / search · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · Esc back · {reload} reload · {search} search · Tab change pane"
         }
         Focus::Search => {
-            "Enter open/play menu · P playback menu · x select track · A selected replace/add menu · a add item or choose queue · N play next · f favourite · i details · / search · Esc back · Tab change pane"
+            "Enter open/play menu · {item_menu} playback menu · {select} select track · {selected} selected replace/add menu · {add} add item or choose queue · {play_next} play next · {favourite} favourite · {details} details · {search} search · Esc back · Tab change pane"
         }
     }
 }
 
-const TRANSPORT_HINTS: &str = "Space/p pause/resume · </> previous/next · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
+const TRANSPORT_HINTS: &str = "{play_pause*} pause/resume · {previous}/{next} previous/next · {stop} stop · {volume_up}/{volume_down} volume · {mute} mute · {shuffle} shuffle · {repeat} repeat · {lyrics} lyrics · {controls} controls · {help} help";
 /// The same keys while the playing item has chapters to move between.
-const CHAPTER_HINTS: &str = "Space/p pause/resume · </> previous/next · (/) chapter · s stop · +/- volume · m mute · z shuffle · l repeat · L lyrics · M controls · ? help";
+const CHAPTER_HINTS: &str = "{play_pause*} pause/resume · {previous}/{next} previous/next · {previous_chapter}/{next_chapter} chapter · {stop} stop · {volume_up}/{volume_down} volume · {mute} mute · {shuffle} shuffle · {repeat} repeat · {lyrics} lyrics · {controls} controls · {help} help";
 
 /// Wrap only between labels: splitting a shortcut from its operation leaves
 /// the exact orphan abbreviations these hints are meant to replace.
@@ -1623,6 +1737,7 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
         .into_iter()
         .filter(|group| !group.is_empty())
     {
+        let group = app.keys.hints(group);
         let mut row = String::new();
         for label in group.split(" · ") {
             if !row.is_empty() && row.chars().count() + 3 + label.chars().count() > width {
@@ -1673,24 +1788,26 @@ pub(crate) fn hint_rows(app: &App, width: usize, max_rows: usize) -> Vec<String>
         match app.focus {
             Focus::Players => [
                 "Enter select speaker · Tab change pane",
-                "b music · / search · F2 settings",
+                "{library} music · {search} search · {settings} settings",
             ],
             Focus::Queue => [
-                "Enter play item · c clear queue",
-                "Delete remove item · Shift-J/K move item",
+                "Enter play item · {clear_queue} clear queue",
+                "{remove} remove item · {move_down}/{move_up} move item",
             ],
             Focus::Music | Focus::Search | Focus::Library => [
-                "Enter open/play menu · P playback menu",
-                "A replace/add selected · a add item / choose queue",
+                "Enter open/play menu · {item_menu} playback menu",
+                "{selected} replace/add selected · {add} add item / choose queue",
             ],
         }
     };
-    let compact_transport = (!transport.is_empty()).then_some("Space/p pause/resume · ? help");
+    let compact_transport =
+        (!transport.is_empty()).then_some("{play_pause*} pause/resume · {help} help");
     compact
         .into_iter()
         .chain(compact_transport)
+        .map(|row| app.keys.hints(row))
+        .filter(|row| !row.is_empty())
         .take(max_rows)
-        .map(str::to_owned)
         .collect()
 }
 
@@ -1735,15 +1852,17 @@ pub enum Search {
 }
 
 impl Search {
-    pub fn note(&self) -> Option<String> {
+    pub fn note(&self, keys: &crate::keys::Keymap) -> Option<String> {
         match self {
             Self::Idle => None,
             Self::Waiting(query) => Some(format!("Searching for “{query}”…")),
             Self::Nothing(query) => Some(format!(
-                "Nothing found for “{query}”. Press / to change the search."
+                "Nothing found for “{query}”. {}",
+                keys.prose("Press {search} to change the search.")
             )),
             Self::Failed(error) => Some(format!(
-                "Search failed: {error}. Press / and Enter to try again."
+                "Search failed: {error}. {}",
+                keys.prose("Press {search} and Enter to try again.")
             )),
         }
     }

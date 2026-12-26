@@ -146,7 +146,23 @@ else:
             assert (tmp/'keyring').read_text()=='fixture-token'
             theme.write_text("background='#fafafa'\nforeground='#111111'\naccent='#0000ff'\n")
             until(lambda:screen.buffer[1][0].bg == 'fafafa')
-            os.write(master,b'q')
+            if restart:
+                # Give Quit another key, which counts as soon as it is saved.
+                os.write(master,b'\x1bOQ')
+                visible('SETTINGS')
+                os.write(master,b'\x1b[1;5C')
+                visible('List of the keys')
+                os.write(master,b'\x1b[B'*12 + b'\r')
+                visible('press a key')
+                os.write(master,b'Q')
+                until(lambda:any('* Quit' in line and 'Q' in line for line in screen.display))
+                os.write(master,b'\x13')
+                until(lambda:'SETTINGS' not in screen.display[0])
+                assert '[keys]\nquit = ["Q"]' in config.read_text(), config.read_text()
+                os.write(master,b'q')
+                time.sleep(0.5)
+                assert proc.poll() is None, 'the old key still quits'
+            os.write(master,b'Q' if restart else b'q')
             assert proc.wait(timeout=5)==0
             assert termios.tcgetattr(slave)==original
         finally:
@@ -155,4 +171,4 @@ else:
     assert calls.count('login')==(0 if token_mode else 2), 'restart should reuse saved credentials'
 server.shutdown()
 assert not errors, f'fixture server rejected a request: {errors!r}'
-print(('Token' if token_mode else 'Password') + ' settings PTY passed: failed/successful login, masked secrets, long URL/password paste, saved login after restart, live palette reload')
+print(('Token' if token_mode else 'Password') + ' settings PTY passed: failed/successful login, masked secrets, long URL/password paste, saved login after restart, live palette reload, a changed shortcut')

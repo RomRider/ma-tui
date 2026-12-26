@@ -85,7 +85,8 @@ ma-tui --demo   # look around first, without a server
 4. Select **Test connection and save**.
 
 Then press **d**, choose a speaker with **Enter**, and press **b** for the library or
-**/** to search. **?** lists every key at any time.
+**/** to search. **?** lists every key at any time. You can change the keys in
+the settings.
 
 ## What it does
 

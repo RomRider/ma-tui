@@ -273,7 +273,9 @@ fn choices_change_with_the_arrows_and_the_mouse() {
     assert!(send(&mut app, "[ Save ]", "Save", click) == Some(Action::SaveSettings));
     app.settings.as_mut().unwrap().busy = true;
     assert!(send(&mut app, "[ Save ]", "Save", click).is_none());
-    assert!(send(&mut app, "[ Cancel ]", "Cancel", click) == Some(Action::CloseSettings));
+    // What was changed is only lost after a yes.
+    assert!(send(&mut app, "[ Cancel ]", "Cancel", click) == Some(Action::None));
+    assert!(send(&mut app, "[ Yes ]", "Yes", click) == Some(Action::CloseSettings));
 }
 
 #[test]

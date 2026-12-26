@@ -141,10 +141,11 @@ const SECTIONS: [&str; 13] = [
     PLAYLISTS, NEW,
 ];
 const PLAYBACK: &str = "Playback";
-const QUIT: &str = "Quit MA-TUI?";
 pub(crate) const GO_TO: &str = "Go to";
 const CHAPTERS: &str = "Chapters";
 pub(crate) const BOOKMARKS: &str = "Bookmarks";
+/// What is asked before the queue is cleared.
+pub(crate) const CLEAR: &str = "Clear the queue and stop playback?";
 const VOLUME: &str = "Volume";
 const QUEUE: &str = "Queue";
 const GROUPING: &str = "Grouping";
@@ -172,65 +173,6 @@ pub struct Menu {
 }
 
 impl Menu {
-    /// The question of an `Action::Confirm`. The cursor starts on the entry
-    /// that does nothing.
-    pub(crate) fn ask(player: Option<String>, item: String, confirm: Action) -> Option<Self> {
-        let Action::Confirm { title, yes, action } = confirm else {
-            return None;
-        };
-        let entry = |label, action| Entry {
-            section: "Are you sure?",
-            label,
-            action,
-        };
-        Some(Self {
-            prompt: None,
-            error: String::new(),
-            player,
-            title,
-            entries: vec![entry("Cancel".into(), Action::None), entry(yes, *action)],
-            cursor: 0,
-            filter: String::new(),
-            filtering: false,
-            item,
-        })
-    }
-
-    /// Whether to quit. What was asked for is what Enter does here: nothing is
-    /// lost by it.
-    pub(crate) fn quit(app: &App) -> Self {
-        let own = app.local_endpoint.as_deref();
-        let playing = own
-            .filter(|_| !app.speaker_elsewhere)
-            .is_some_and(|endpoint| {
-                app.players.iter().any(|player| {
-                    player.state == "playing"
-                        && crate::presentation::matches_endpoint(player, endpoint)
-                })
-            });
-        let quit = if playing {
-            "Quit (y) · stops the music on this computer"
-        } else {
-            "Quit (y)"
-        };
-        let entry = |label: &str, action| Entry {
-            section: QUIT,
-            label: label.into(),
-            action,
-        };
-        Self {
-            prompt: None,
-            error: String::new(),
-            player: None,
-            title: "Quit".into(),
-            entries: vec![entry(quit, Action::Quit), entry("Stay (n)", Action::None)],
-            cursor: 0,
-            filter: String::new(),
-            filtering: false,
-            item: String::new(),
-        }
-    }
-
     /// Entry indices matching the filter, case-insensitively.
     pub fn visible(&self) -> Vec<usize> {
         if self.filter.trim().is_empty() {
@@ -567,12 +509,13 @@ impl Menu {
                     );
                 }
             }
-            menu.queue_command(
+            menu.add(
                 QUEUE,
-                id,
-                "Clear queue and stop playback".into(),
-                "clear",
-                json!({}),
+                "Clear queue and stop playback…".into(),
+                Action::Confirm {
+                    title: CLEAR.into(),
+                    action: Box::new(clear(id)),
+                },
             );
             if !app.queue.is_empty() {
                 menu.input(
@@ -784,6 +727,14 @@ impl Menu {
     }
 }
 
+pub(crate) fn clear(queue: &str) -> Action {
+    Action::Command(Command::Queue {
+        id: queue.to_owned(),
+        name: "clear",
+        args: json!({}),
+    })
+}
+
 fn clean(value: &Value) -> String {
     value
         .as_str()
@@ -873,23 +824,8 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
         return Action::None;
     }
     let last = menu.visible().len().saturating_sub(1);
-    if menu.entries.iter().any(|entry| entry.section == QUIT) {
-        // Leaving needs neither the server nor a speaker.
-        let quits = menu
-            .selected()
-            .is_some_and(|entry| entry.action == Action::Quit);
-        match key.code {
-            KeyCode::Char('y' | 'Y') => return Action::Quit,
-            KeyCode::Enter if quits => return Action::Quit,
-            KeyCode::Char('n' | 'N') | KeyCode::Enter => {
-                app.menu = None;
-                return Action::None;
-            }
-            _ => {}
-        }
-    }
     match key.code {
-        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('M') | KeyCode::F(1) => {
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('M' | '?') => {
             app.menu = None;
         }
         KeyCode::Down | KeyCode::Char('j') => menu.cursor = (menu.cursor + 1).min(last),
@@ -940,11 +876,11 @@ pub fn key(app: &mut App, key: KeyEvent) -> Action {
                 menu.prompt = Some(prompt);
                 return Action::None;
             }
-            if matches!(action, Action::Confirm { .. }) {
-                app.menu = Menu::ask(menu.player.clone(), menu.item.clone(), action);
+            app.menu = None;
+            if let Action::Confirm { title, action } = action {
+                app.ask(title, *action);
                 return Action::None;
             }
-            app.menu = None;
             if let Action::Open(link) = action {
                 return app.open_page(|music| music.follow_link(link));
             }

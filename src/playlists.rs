@@ -7,7 +7,7 @@
 
 use crate::{
     api::ApiClient,
-    controls::{Entry, Menu},
+    controls::Entry,
     music::{Media, Page, Target},
     ui::{Action, App},
 };
@@ -76,12 +76,8 @@ pub fn edit(app: &App, row: usize, step: Step) -> Result<Action, &'static str> {
     })
 }
 
-fn question(media: &Media, action: Action) -> Action {
-    Action::Confirm {
-        title: format!("Remove {} from this playlist?", media.title),
-        yes: "Remove it".into(),
-        action: Box::new(action),
-    }
+fn question(media: &Media) -> String {
+    format!("Remove {} from this playlist?", media.title)
 }
 
 /// A key on the page: move at once, but ask before removing.
@@ -89,9 +85,8 @@ pub fn key(app: &mut App, step: Step) -> Action {
     let row = app.music.page.cursor;
     match edit(app, row, step) {
         Ok(action) if step == Step::Remove => {
-            let player = app.selected_id.clone();
-            let question = question(&app.music.page.items[row], action);
-            app.menu = Menu::ask(player, String::new(), question);
+            let title = question(&app.music.page.items[row]);
+            app.ask(title, action);
             Action::None
         }
         Ok(action) => {
@@ -122,7 +117,10 @@ pub fn entries(app: &App, media: &Media) -> Vec<Entry> {
             section: "This playlist",
             label: label.into(),
             action: if step == Step::Remove {
-                question(media, action)
+                Action::Confirm {
+                    title: question(media),
+                    action: Box::new(action),
+                }
             } else {
                 action
             },
@@ -230,7 +228,7 @@ impl ApiClient {
             };
         }
         Err(anyhow!(
-            "Music Assistant is still changing the playlist; press r to look again"
+            "Music Assistant is still changing the playlist; reload it to look again"
         ))
     }
 }

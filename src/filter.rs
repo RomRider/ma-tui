@@ -220,10 +220,7 @@ impl App {
             self.settle();
             return Some(Action::None);
         }
-        if (key.code == KeyCode::Char('t') && plain)
-            || (matches!(key.code, KeyCode::Char('f' | 'F'))
-                && key.modifiers.contains(KeyModifiers::CONTROL))
-        {
+        if key.code == KeyCode::Char('t') && plain {
             return Some(self.start_filter());
         }
         if self.filter(self.focus).is_empty() {

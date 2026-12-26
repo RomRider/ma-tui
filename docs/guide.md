@@ -45,6 +45,24 @@ curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh
 
 **?** lists the keys in the app, and **/** filters that list.
 
+To change the keys, open the settings (**F2**) and go to the **Shortcuts** tab with
+Ctrl-Left/Right or a click. Left and Right pick one of a shortcut's keys: **Enter**
+changes that key, or adds one on the **+** after the last, and **Delete** removes it.
+**a** adds a key from anywhere in the row and **r** resets the shortcut. A key that
+another shortcut has is only taken from it after asking. The arrows, Enter, Esc, Tab, Page Up/Down, Home,
+End and Ctrl-C always do the same, and so do the keys that only exist in a menu or the
+details. The list under **?** and the hints name the keys you chose. The config file
+holds only what you changed:
+
+```toml
+[keys]
+quit = ["Q", "Ctrl-Q"]
+next = ["Ctrl-Right"]
+stop = []
+```
+
+These are the keys MA-TUI comes with:
+
 | Key | Action |
 | --- | --- |
 | Tab / Shift-Tab | Cycle players, queue, music and search panes, the library and the panels of the search results |
@@ -85,13 +103,13 @@ curl -fsSL https://raw.githubusercontent.com/RomRider/ma-tui/personal/install.sh
 | Enter in queue | Play highlighted existing queue item |
 | P in queue | Open the item's menu: play, move, remove, radio, library and lyrics |
 | Delete in queue | Remove highlighted item |
-| c in queue | Clear the active queue and stop playback |
+| c in queue | Clear the active queue and stop playback, after asking |
 | Shift-J / Shift-K in queue | Move item down/up |
 | ? / F1 | List the keys; **/** filters them |
 | M | Open the menu of playback/player controls |
 | F2 | Settings; playback goes on |
 | r | Reload the music listing, or refresh player/queue state |
-| q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: **y** or Enter quits, **n** or Esc stays |
+| q / Ctrl-C | Quit and restore terminal; with `confirm_quit = true`, **q** asks first: Left and Right choose the answer and Enter gives it, or **y** quits and **n** or Esc stays |
 
 ## Mouse
 

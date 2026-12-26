@@ -132,7 +132,6 @@ pub fn menu(app: &App, uri: &str, copy: &Copy, bookmarks: &[Bookmark]) -> Menu {
         label: format!("Remove {}…", label(bookmark)),
         action: Action::Confirm {
             title: format!("Remove bookmark {}?", label(bookmark)),
-            yes: "Remove it".into(),
             action: Box::new(Action::RemoveBookmark {
                 copy: copy.clone(),
                 start: bookmark.start,

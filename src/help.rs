@@ -1,102 +1,75 @@
 //! The keys and what they do, as a menu that can be filtered and scrolled.
 
 use crate::controls::{Entry, Menu};
+use crate::keys::Shortcut;
 use crate::ui::{Action, App};
 use crossterm::event::{KeyCode, KeyEvent};
 
 const TITLE: &str = "Keys";
-/// The key of the line that leads to the playback controls.
-const CONTROLS: &str = "M";
 
-type Keys = &'static [(&'static str, &'static str)];
+/// Shortcuts that share a line with the next one, and what both do.
+const PAIRS: [(Shortcut, &str); 7] = [
+    (Shortcut::Down, "Move in the list"),
+    (Shortcut::Previous, "Previous or next track"),
+    (Shortcut::SeekBack, "Seek 10 seconds"),
+    (Shortcut::VolumeUp, "Volume"),
+    (Shortcut::PreviousChapter, "Previous or next chapter"),
+    (Shortcut::PreviousPage, "Previous or next 100 items"),
+    (Shortcut::MoveDown, "Move the item down or up"),
+];
 
-const KEYS: [(&str, Keys); 5] = [
-    (
-        "Everywhere",
-        &[
-            (CONTROLS, "All playback and speaker controls"),
-            ("?  F1", "These keys"),
-            ("F2", "Settings"),
-            ("F3  b", "Library"),
-            ("F4", "Queue"),
-            ("t  Ctrl-F", "Filter the list"),
-            ("d", "Players"),
-            ("v", "Show or hide the now playing panel"),
-            ("/", "Search"),
-            ("Tab  Shift-Tab", "Next or previous pane"),
-            ("Up  Down  j  k", "Move in the list"),
-            ("Home  End", "First or last row"),
-            ("Esc", "Back, or close"),
-            ("r", "Reload"),
-            ("q  Ctrl-C", "Quit"),
-        ],
-    ),
-    (
-        "Playing",
-        &[
-            ("Space  p", "Play or pause"),
-            ("<  >", "Previous or next track"),
-            ("Left  Right", "Seek 10 seconds"),
-            ("+  -", "Volume"),
-            ("m", "Mute"),
-            ("s", "Stop"),
-            ("z", "Shuffle"),
-            ("l", "Repeat: off, all, one"),
-            ("L", "Lyrics"),
-            ("F", "Favourite the playing track"),
-            ("(  )", "Previous or next chapter"),
-        ],
-    ),
+/// The keys that are always the same, below the shortcuts of their section.
+const FIXED: [(&str, &str, &str); 5] = [
+    ("Everywhere", "Home  End", "First or last row"),
+    ("Everywhere", "Tab  Shift-Tab", "Next or previous pane"),
+    ("Everywhere", "Esc", "Back, or close"),
     (
         "Music and search",
-        &[
-            ("Enter", "Open, or play as set in the settings"),
-            ("P", "Menu of the item"),
-            ("a", "Add to the queue"),
-            ("N", "Play next"),
-            ("H", "Play an album or playlist from here"),
-            ("f", "Favourite"),
-            ("x", "Select a track"),
-            ("A", "Play or add the selected tracks"),
-            ("i", "Details of a podcast or audiobook"),
-            ("Backspace", "Back"),
-            ("[  ]", "Previous or next 100 items"),
-            ("o", "Sort"),
-        ],
+        "Enter",
+        "Open, or play as set in the settings",
     ),
-    (
-        "Your own playlist",
-        &[
-            ("Delete", "Remove the track"),
-            ("J  K", "Move the track down or up"),
-        ],
-    ),
-    (
-        "In the queue",
-        &[
-            ("Enter", "Play the item"),
-            ("P", "Menu of the item"),
-            ("Delete", "Remove the item"),
-            ("J  K", "Move the item down or up"),
-            ("c", "Clear the queue and stop"),
-        ],
-    ),
+    ("Queue and your own playlists", "Enter", "Play the item"),
 ];
 
 pub(crate) fn open(app: &mut App) {
-    let entries = KEYS.iter().flat_map(|(section, keys)| {
-        keys.iter().map(|(key, does)| Entry {
-            section,
-            label: format!("{key:<16}{does}"),
-            action: Action::None,
-        })
-    });
+    let entry = |section, keys: &str, does: &str| Entry {
+        section,
+        label: format!("{keys:<15} {does}"),
+        action: Action::None,
+    };
+    let mut entries = Vec::new();
+    let mut shortcuts = Shortcut::all().peekable();
+    while let Some(shortcut) = shortcuts.next() {
+        let section = shortcut.section();
+        let mut keys = app.keys.names(shortcut);
+        let mut does = shortcut.label();
+        if let Some((_, both)) = PAIRS.iter().find(|(first, _)| *first == shortcut) {
+            if let Some(second) = shortcuts.next() {
+                keys = format!("{keys}  {}", app.keys.names(second));
+            }
+            does = both;
+        }
+        // These work beside the ones that can be changed.
+        match shortcut {
+            Shortcut::Down => keys.insert_str(0, "Up  Down  "),
+            Shortcut::Quit => keys.push_str("  Ctrl-C"),
+            _ => {}
+        }
+        entries.push(entry(section, &keys, does));
+        if shortcuts
+            .peek()
+            .is_none_or(|next| next.section() != section)
+        {
+            let fixed = FIXED.iter().filter(|(of, ..)| *of == section);
+            entries.extend(fixed.map(|(_, keys, does)| entry(section, keys, does)));
+        }
+    }
     app.menu = Some(Menu {
         prompt: None,
         error: String::new(),
         player: None,
         title: TITLE.into(),
-        entries: entries.collect(),
+        entries,
         cursor: 0,
         filter: String::new(),
         filtering: false,
@@ -114,7 +87,7 @@ pub(crate) fn key(app: &mut App, key: KeyEvent) -> Option<Action> {
     let menu = app.menu.as_ref().filter(|menu| is_open(menu))?;
     match key.code {
         KeyCode::Enter => {
-            let controls = menu.selected()?.label.starts_with(CONTROLS);
+            let controls = menu.selected()?.label.ends_with(Shortcut::Controls.label());
             app.menu = controls.then(|| Menu::new(app));
         }
         KeyCode::Char('M') if !menu.filtering => app.menu = Some(Menu::new(app)),

@@ -214,6 +214,9 @@ with tempfile.TemporaryDirectory(prefix="ma-tui-smoke-") as tmp:
         os.write(master,b"\x1bOS")  # F4 focuses the queue; c clears the active queue.
         visible("Queue ·")
         os.write(master,b"c")
+        until(lambda:'Clear the queue and stop playback?' in '\n'.join(screen.display))
+        assert not any(c['command']=='player_queues/clear' for c in calls), 'cleared before the answer'
+        os.write(master,b'y')
         until(lambda:any(c["command"]=="player_queues/clear" and c["args"] == {"queue_id":"leader"} for c in calls))
         os.write(master,b"\x1b[3~")
         until(lambda:any(c["command"]=="player_queues/delete_item" and c["args"]["item_id_or_index"]=="item1" for c in calls))

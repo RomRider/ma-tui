@@ -178,6 +178,10 @@ pub struct Config {
     pub mpris: bool,
     /// Show a desktop notification when the playing track changes.
     pub notifications: bool,
+    /// The shortcuts that have other keys than the usual ones. A table, so it
+    /// has to be the last.
+    #[serde(skip_serializing_if = "crate::keys::Keymap::is_default")]
+    pub keys: crate::keys::Keymap,
 }
 
 impl Default for Config {
@@ -207,6 +211,7 @@ impl Default for Config {
             library_hidden: Vec::new(),
             mpris: true,
             notifications: false,
+            keys: Default::default(),
         }
     }
 }
@@ -256,6 +261,7 @@ impl Config {
         {
             bail!("Output buffer frames must be between 256 and 8192");
         }
+        value.keys.check()?;
         let url =
             url::Url::parse(&value.server).map_err(|_| anyhow::anyhow!("Invalid server URL"))?;
         if !matches!(url.scheme(), "http" | "https")
