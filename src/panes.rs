@@ -1,8 +1,10 @@
-//! The screen: a library sidebar, one table, and the player at the bottom.
+//! The screen: a library sidebar, one table, and the player at the bottom or,
+//! when it is a big one, below the search.
 //!
 //! The library is the browser's home page, so it stays in the sidebar while what
 //! was opened from it fills the table, and going back leads to it.
 use crate::{
+    config::PlayerSize,
     keys::Shortcut,
     mouse::{Pane, Spot},
     music::{Media, Target, PAGE_SIZE},
@@ -25,6 +27,10 @@ const WIDE: u16 = 150;
 /// Below this height the search row gives its lines to the table.
 const TALL: u16 = 20;
 const PLAYER: u16 = 6;
+/// The most lines of a big player, and the fewest that make it one. With less
+/// it is drawn as the small one.
+const BIG: u16 = 14;
+const LEAST_BIG: u16 = 8;
 
 pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let top = if area.height >= TALL || app.editing {
@@ -32,20 +38,27 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     } else {
         0
     };
+    let on_top = app.player_size == PlayerSize::Big;
+    let player = if on_top {
+        (area.height / 3).clamp(PLAYER, BIG)
+    } else {
+        PLAYER
+    };
     let hints = if app.key_hints {
         // All of them where the library and players keep enough rows.
-        let spare = area.height.saturating_sub(top + PLAYER + 24);
+        let spare = area.height.saturating_sub(top + player + 24);
         ui::hint_rows(app, area.width as usize, spare.max(3) as usize)
     } else {
         Vec::new()
     };
-    let rows = Layout::vertical([
+    let [top_row, above, middle, below, hint_rows] = Layout::vertical([
         Constraint::Length(top),
+        Constraint::Length(if on_top { player } else { 0 }),
         Constraint::Min(3),
-        Constraint::Length(PLAYER),
+        Constraint::Length(if on_top { 0 } else { player }),
         Constraint::Length(hints.len() as u16),
     ])
-    .split(area);
+    .areas(area);
     let at_home = app.music.page.target == Target::Home;
     let searching = app.content == Focus::Search || app.focus == Focus::Search || app.editing;
     let covered = app.menu.is_some() || app.details.is_some();
@@ -58,7 +71,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let side = wide && (!at_home || searching || covered);
     if top > 0 {
         let queue = !covered && (app.showing_queue() || (at_home && !searching));
-        draw_top(frame, app, rows[0], queue, wide);
+        draw_top(frame, app, top_row, queue, wide);
     }
     let columns = Layout::horizontal([
         Constraint::Length((area.width / 5).clamp(18, 28)),
@@ -70,7 +83,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         }),
         Constraint::Length(panel),
     ])
-    .split(rows[1]);
+    .split(middle);
     draw_sidebar(frame, app, columns[0]);
 
     if covered {
@@ -94,10 +107,10 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         draw_queue(frame, app, columns[2], false);
     }
     let covered = panel > 0 && now_playing::draw(frame, app, columns[3]);
-    draw_playbar(frame, app, rows[2], !covered);
+    draw_playbar(frame, app, if on_top { above } else { below }, !covered);
     frame.render_widget(
         Paragraph::new(hints.join("\n")).style(Style::default().fg(app.palette.secondary)),
-        rows[3],
+        hint_rows,
     );
 }
 
@@ -1121,6 +1134,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         }
         None => {}
     }
+    let title_width = ui::columns(&title) as u16;
     let mut inner = pane(frame, area, palette, &title, false);
     let mut quality =
         crate::presentation::quality(&app.queue_details, player.map(|p| p.id.as_str()));
@@ -1169,12 +1183,55 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
             .add(Rect { height, ..parts[0] }, Spot::Key(KeyCode::Char('v')));
         inner = parts[1];
     }
-    let rows = Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).split(inner);
+    let big = app.player_size == PlayerSize::Big && area.height >= LEAST_BIG;
+    let rows = Layout::vertical([
+        Constraint::Length(if big { inner.height - 1 } else { 3 }),
+        Constraint::Length(1),
+    ])
+    .split(inner);
 
     // The spectrum shares the rows of the text, and only when there is
     // something to hear on this computer.
     let mut text = rows[0];
-    if app.shows_spectrum() && text.width >= 80 {
+    // The buttons and messages have the last line, across all of it.
+    let last = Rect {
+        y: text.bottom() - 1,
+        height: 1,
+        ..text
+    };
+    if big {
+        text.height -= 1;
+        let width = text.width * 9 / 20;
+        let shown = crate::lyrics::in_player(app)
+            && app.queue_details["current_item"].is_object()
+            && matches!(now_playing::lyrics_state(app), now_playing::Lyrics::Shown);
+        if shown && width as usize >= SUNG {
+            let parts = Layout::horizontal([Constraint::Min(1), Constraint::Length(width)])
+                .spacing(2)
+                .split(text);
+            // Over the words, or after the title where that is longer.
+            let x = (parts[1].x - 1).max(area.x + 4 + title_width);
+            let border = Rect {
+                x,
+                y: area.y,
+                width: (area.right() - 1).saturating_sub(x),
+                height: 1,
+            };
+            now_playing::draw_lyrics(frame, app, parts[1], Some(border));
+            text = parts[0];
+        }
+        // Below the title, the artist and the album.
+        let bars = Rect {
+            y: text.y + 3,
+            height: text.height.saturating_sub(3),
+            ..text
+        };
+        if app.shows_spectrum() && bars.height >= 2 && ui::spectrum(app, bars.width) {
+            app.animating = true;
+            let (meter, style) = (&app.visualizer, app.spectrum_style);
+            crate::visualizer::render(frame, bars, palette, meter, style);
+        }
+    } else if app.shows_spectrum() && text.width >= 80 {
         let parts = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)])
             .spacing(2)
             .split(text);
@@ -1204,11 +1261,20 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     let status = ui::status_line(app);
     let said = ui::status_style(app);
     let mut below = Line::styled(status.clone(), said);
-    let buttons = buttons(app, text.width);
+    // A small player has them below the text, beside the spectrum.
+    let last = if big {
+        last
+    } else {
+        Rect {
+            width: text.width,
+            ..last
+        }
+    };
+    let buttons = buttons(app, last.width);
     let wide: usize = buttons.iter().map(|(label, ..)| label.len() + 1).sum();
     if wide > 0 {
-        let start = (text.width as usize - (wide - 1)) / 2;
-        let mut x = text.x + start as u16;
+        let start = (last.width as usize - (wide - 1)) / 2;
+        let mut x = last.x + start as u16;
         let mut row = vec![Span::raw(" ".repeat(start))];
         if ui::columns(&status) + 2 <= start {
             let gap = start - ui::columns(&status);
@@ -1220,7 +1286,7 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
         for (label, code, on) in buttons {
             let button = Rect {
                 x,
-                y: text.y + 2,
+                y: last.y,
                 width: label.len() as u16,
                 height: 1,
             };
@@ -1244,8 +1310,18 @@ fn draw_playbar(frame: &mut Frame, app: &mut App, area: Rect, cover: bool) {
     );
     let byline = Line::from(byline);
     let taken = [track.width(), byline.width()];
-    frame.render_widget(Paragraph::new(vec![track, byline, below]), text);
-    draw_sung(frame, app, text, taken);
+    let mut lines = vec![track, byline];
+    if big {
+        let item = &app.queue_details["current_item"]["media_item"];
+        let album = Media::parse(item, "track").album;
+        let album = ui::fit_columns(&album, text.width as usize);
+        lines.push(Line::styled(album, dim));
+    }
+    frame.render_widget(Paragraph::new(lines), text);
+    frame.render_widget(below, last);
+    if !big {
+        draw_sung(frame, app, text, taken);
+    }
 
     app.mouse
         .add(Rect { height: 1, ..text }, Spot::Key(KeyCode::Char(' ')));

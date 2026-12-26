@@ -1,7 +1,7 @@
 use crate::{
     api::ApiClient,
     config::{
-        AlbumArt, Config, LibraryEntry, Source, Spectrum, StreamFormat, TrackAction,
+        AlbumArt, Config, LibraryEntry, PlayerSize, Source, Spectrum, StreamFormat, TrackAction,
         LYRICS_LEAD_MAX,
     },
     keys::{self, Key, Shortcut},
@@ -39,14 +39,15 @@ pub const ART: usize = 13;
 pub const SPECTRUM: usize = 14;
 pub const SOURCE: usize = 15;
 pub const PANEL: usize = 16;
-pub const LYRICS: usize = 17;
-pub const TIMING: usize = 18;
-pub const HINTS: usize = 19;
-pub const MOUSE: usize = 20;
-pub const CONFIRM: usize = 21;
-pub const UPDATES: usize = 22;
+pub const PLAYER: usize = 17;
+pub const LYRICS: usize = 18;
+pub const TIMING: usize = 19;
+pub const HINTS: usize = 20;
+pub const MOUSE: usize = 21;
+pub const CONFIRM: usize = 22;
+pub const UPDATES: usize = 23;
 /// The first of the library's entries, which are a field each.
-pub const LIBRARY: usize = 23;
+pub const LIBRARY: usize = 24;
 pub const SAVE: usize = LIBRARY + LibraryEntry::ALL.len();
 const FIELDS: usize = SAVE + 1;
 
@@ -77,6 +78,7 @@ const LABELS: [&str; SAVE] = [
     "Spectrum",
     "Music source",
     "Now playing panel",
+    "Player",
     "Lyrics in player",
     "Lyrics timing",
     "Key hints",
@@ -312,6 +314,11 @@ impl Settings {
                 forward,
             ),
             PANEL => config.now_playing = !config.now_playing,
+            PLAYER => cycle(
+                &mut config.player,
+                &[PlayerSize::Small, PlayerSize::Big],
+                forward,
+            ),
             LYRICS => config.player_lyrics = !config.player_lyrics,
             TIMING => {
                 let step = if forward { 100 } else { -100 };
@@ -728,6 +735,11 @@ impl Settings {
             }
             .into(),
             PANEL => on_off(config.now_playing),
+            PLAYER => match config.player {
+                PlayerSize::Small => "small, at the bottom",
+                PlayerSize::Big => "big, at the top",
+            }
+            .into(),
             LYRICS => on_off(config.player_lyrics),
             TIMING => {
                 let seconds = f64::from(config.lyrics_lead_ms.abs()) / 1000.0;
@@ -771,7 +783,8 @@ impl Settings {
             SPECTRUM => "The bars that move with the music. Braille is finer. Use blocks if your font has no braille characters.",
             SOURCE => "Show whether music comes from Spotify, Plex and so on: as two letters, or by name where there is room.",
             PANEL => "Start with a large cover and what comes next beside the table. {now_playing} shows or hides it.",
-            LYRICS => "Show the line being sung in the player, where there is room. Looks up the lyrics of every track you play. {lyrics} shows them all.",
+            PLAYER => "A big one has a larger cover, the spectrum below the title and room for several lines of lyrics. It needs a window of 24 lines.",
+            LYRICS => "Show the line being sung in the player, or more of them in a big one, where there is room. Looks up the lyrics of every track you play. {lyrics} shows them all.",
             TIMING => "Move the marked line if it is late or early. A little earlier seems right to most. Right makes it earlier, left later.",
             HINTS => "Name the keys at the bottom of the screen.",
             MOUSE => "Click and scroll in MA-TUI. Selecting text then needs Shift.",
@@ -1476,6 +1489,7 @@ pub fn show(app: &mut App, config: &Config) {
     }
     app.confirm_quit = config.confirm_quit;
     app.source = config.source;
+    app.player_size = config.player;
     app.player_lyrics = config.player_lyrics;
     app.lyrics_lead = f64::from(config.lyrics_lead_ms) / 1000.0;
     app.track_action = config.track_action;

@@ -105,7 +105,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
             height: text.height - used,
             ..text
         };
-        draw_lyrics(frame, app, rest);
+        draw_lyrics(frame, app, rest, None);
         return covered;
     }
     let mut lines = info;
@@ -117,7 +117,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App, area: Rect) -> bool {
     covered
 }
 
-enum Lyrics {
+pub(crate) enum Lyrics {
     /// The words, or that they are on their way. That takes the same room, or
     /// the cover would change its size with every track.
     Shown,
@@ -125,7 +125,7 @@ enum Lyrics {
     Note(&'static str),
 }
 
-fn lyrics_state(app: &App) -> Lyrics {
+pub(crate) fn lyrics_state(app: &App) -> Lyrics {
     let playing = crate::chapters::playing_uri(&app.queue_details);
     match app.lyrics.as_ref().filter(|side| side.uri == playing) {
         Some(side) => match side.transcript {
@@ -137,14 +137,16 @@ fn lyrics_state(app: &App) -> Lyrics {
     }
 }
 
-/// The words under a heading, the line being sung marked and in the middle.
-fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
+/// The words under a heading, the line being sung marked and in the middle. The
+/// heading goes in `border` instead, as far as it fits there, if there is one.
+pub(crate) fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect, border: Option<Rect>) {
     if area.height < 2 {
         return;
     }
     let palette = app.palette;
     let dim = Style::default().fg(palette.secondary);
-    let parts = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
+    let above = u16::from(border.is_none());
+    let parts = Layout::vertical([Constraint::Length(above), Constraint::Min(1)]).split(area);
     let playing = crate::chapters::playing_uri(&app.queue_details).to_owned();
     let elapsed = app.sung();
     let side = app.lyrics.as_mut().filter(|side| side.uri == playing);
@@ -154,11 +156,26 @@ fn draw_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
         _ => "Lyrics ",
     };
     let width = area.width as usize;
-    let rule = "─".repeat(width.saturating_sub(ui::columns(heading)));
-    frame.render_widget(
-        Paragraph::new(format!("{heading}{rule}")).style(dim),
-        parts[0],
-    );
+    if let Some(border) = border {
+        let label = [heading, "Lyrics "]
+            .into_iter()
+            .map(|heading| format!(" {heading}"))
+            .find(|label| ui::columns(label) <= border.width as usize);
+        if let Some(label) = label {
+            let place = Rect {
+                width: ui::columns(&label) as u16,
+                ..border
+            };
+            frame.render_widget(Paragraph::new(label).style(dim), place);
+            app.mouse.add(place, Spot::Lyrics);
+        }
+    } else {
+        let rule = "─".repeat(width.saturating_sub(ui::columns(heading)));
+        frame.render_widget(
+            Paragraph::new(format!("{heading}{rule}")).style(dim),
+            parts[0],
+        );
+    }
     let body = parts[1];
     let Some((side, text)) = side.and_then(|side| match &side.transcript {
         Transcript::Text { body, .. } => {

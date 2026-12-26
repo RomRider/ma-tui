@@ -1405,6 +1405,7 @@ pub struct App {
     pub side_lyrics: bool,
     /// Whether the player shows the line being sung, from configuration.
     pub player_lyrics: bool,
+    pub player_size: crate::config::PlayerSize,
     /// Seconds a line of lyrics is marked before its time.
     pub lyrics_lead: f64,
     /// How far the lyrics have come.
@@ -1496,6 +1497,7 @@ impl Default for App {
             now_playing_configured: false,
             side_lyrics: false,
             player_lyrics: false,
+            player_size: crate::config::PlayerSize::default(),
             lyrics_lead: 0.0,
             lyrics_at: f64::NEG_INFINITY,
             panel_for_lyrics: false,
