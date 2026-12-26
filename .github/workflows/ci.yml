@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  rust:
-    name: Rust quality gates
+  quality:
+    name: Quality checks
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -30,7 +30,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          components: clippy, rustfmt, rust-docs
+          components: clippy, rustfmt
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -41,49 +41,21 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test
-        run: cargo test --locked --all-targets
-
-      # The tests above built this debug executable. The fixtures use local
-      # servers, synthetic credentials and a pseudo-terminal, and open no audio.
-      - name: Terminal smoke tests
-        timeout-minutes: 5
-        run: |
-          python3 -m venv "$RUNNER_TEMP/smoke"
-          "$RUNNER_TEMP/smoke/bin/pip" install --quiet --require-hashes -r tests/requirements-smoke.txt
-          smoke() { echo "::group::$*"; setsid -w "$RUNNER_TEMP/smoke/bin/python" "tests/$1" target/debug/ma-tui "${@:2}"; echo "::endgroup::"; }
-          smoke terminal_smoke.py
-          smoke terminal_smoke.py sigterm
-          smoke connected_smoke.py
-          smoke settings_smoke.py
-          smoke settings_smoke.py token
-
       - name: Test release build input validation
         run: python3 tests/packaging_build_input.py
 
-      - name: Build optimized release executable
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: cargo build --release --locked
-
-      - name: Collect release build and toolchain notices
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: python3 packaging/ci_build.py
-
-      - name: Upload release build
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ma-tui-release-build
-          path: |
-            dist/ci-build/ma-tui-release-build.tar.gz
-            dist/ci-build/SHA256SUMS
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
-
-  arm64:
-    name: Tests on ARM64
-    runs-on: ubuntu-24.04-arm
+  tests:
+    name: Tests on ${{ matrix.machine }}
+    strategy:
+      # A failure on one says more next to the result of the other.
+      fail-fast: false
+      matrix:
+        include:
+          - machine: x86-64
+            runner: ubuntu-24.04
+          - machine: ARM64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -113,6 +85,43 @@ jobs:
           smoke connected_smoke.py
           smoke settings_smoke.py
           smoke settings_smoke.py token
+
+  release-build:
+    name: Release build
+    needs: [quality, tests]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Linux audio dependencies
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: rust-docs
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Build optimized release executable
+        run: cargo build --release --locked
+
+      - name: Collect release build and toolchain notices
+        run: python3 packaging/ci_build.py
+
+      - name: Upload release build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ma-tui-release-build
+          path: |
+            dist/ci-build/ma-tui-release-build.tar.gz
+            dist/ci-build/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
   advisory-audit:
     name: RustSec advisory audit

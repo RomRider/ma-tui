@@ -12,13 +12,13 @@ MA-TUI (`ma-tui`, v1.3.0, MIT) is a Linux terminal controller and local player f
 - `tests/` — Rust tests, Python PTY smokes, and `tests/packaging_build_input.py`.
 - `packaging/` — Arch staging, Flatpak build and verify, `ci_build.py`, and `release.py`. Shipping steps are in `docs/releasing.md`.
 - `docs/` — `architecture.md`, `development-environment.md`, `releasing.md`, `audio-troubleshooting.md`.
-- `.github/workflows/ci.yml` — the only GitHub Actions workflow. `Cargo.lock` is committed.
+- `.github/workflows/` — `ci.yml` for the checks, `release.yml` for releases, and `pack.yml`, which builds their archives. `Cargo.lock` is committed.
 
 ## Commands
 
-`.github/workflows/ci.yml` has two jobs. Run the commands below as written.
+`.github/workflows/ci.yml` has these jobs. Run the commands below as written.
 
-**Rust quality gates** on every pull request. The job installs `libasound2-dev` first; a local build needs the same ALSA headers (see README.md).
+**Quality checks** and **Tests** on every pull request, the tests on x86-64 and ARM64. The jobs install `libasound2-dev` first; a local build needs the same ALSA headers (see README.md).
 
 ```sh
 cargo fmt --check
@@ -45,7 +45,7 @@ cargo audit --file Cargo.lock
 
 `python3 tests/packaging_build_input.py` is a `unittest` module. Arch staging, Flatpak build/verify, and `python3 packaging/release.py` are release steps in `docs/releasing.md`, not CI jobs.
 
-The Rust quality gates job also runs the PTY smokes, `tests/terminal_smoke.py` (also with `sigterm`), `tests/connected_smoke.py` and `tests/settings_smoke.py` (also with `token`), on the debug executable, with the packages pinned in `tests/requirements-smoke.txt`. Run them locally before opening a PR that changes terminal behavior; after `cargo build --release --locked`:
+The tests jobs, on x86-64 and ARM64, also run the PTY smokes, `tests/terminal_smoke.py` (also with `sigterm`), `tests/connected_smoke.py` and `tests/settings_smoke.py` (also with `token`), on the debug executable, with the packages pinned in `tests/requirements-smoke.txt`. Run them locally before opening a PR that changes terminal behavior; after `cargo build --release --locked`:
 
 ```sh
 uv run --with pyte python tests/terminal_smoke.py target/release/ma-tui
@@ -58,7 +58,7 @@ uv run --with pyte python tests/settings_smoke.py target/release/ma-tui
 ## Definition of done
 
 - Start from a GitHub Issue that states the goal, non-goals, acceptance criteria, and how to prove them.
-- The four pull-request Rust quality gates commands, plus `cargo audit --file Cargo.lock` from cargo-audit 0.22.2, pass locally. Paste that output in the PR body. If a command could not be run, name it and why.
+- The four pull-request commands above, plus `cargo audit --file Cargo.lock` from cargo-audit 0.22.2, pass locally. Paste that output in the PR body. If a command could not be run, name it and why.
 - Every bug fix adds a regression test that fails before the fix.
 - A change visible in the TUI includes a terminal screenshot or recording.
 - The PR links the Issue and states what was not done.
