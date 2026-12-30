@@ -204,6 +204,40 @@ fn the_queue_beside_the_table_names_the_artists() {
 }
 
 #[test]
+fn a_roomy_queue_has_a_column_of_albums() {
+    let mut app = app();
+    app.focus = Focus::Queue;
+    let header = |rows: &[String]| rows[row(rows, "Length")].clone();
+    // Nothing queued names an album, so there is no empty column.
+    assert!(!header(&screen(&mut app, 140, 34)).contains("Album"));
+
+    app.queue[0].media = Some(track(1));
+    app.queue[0].artist = "First, Second · Some album".into();
+    app.queue[2].media = Some(Media::parse(
+        &json!({"name": "Queued 3", "media_type": "podcast_episode",
+            "podcast": {"name": "Some show"}}),
+        "track",
+    ));
+    app.queue[2].artist = "Some show".into();
+    let rows = screen(&mut app, 140, 34);
+    let head = header(&rows);
+    let line = &rows[row(&rows, "Queued 1")];
+    assert!(!line.contains("Second · "), "{line}");
+    // Cells are compared by column, as the borders take several bytes.
+    let at = |line: &str, text: &str| line[..line.find(text).unwrap()].chars().count();
+    assert_eq!(at(line, "First, Second"), at(&head, "Artist"));
+    assert_eq!(at(line, "Some album"), at(&head, "Album"));
+    // An episode has no album, and keeps its show.
+    let line = &rows[row(&rows, "Queued 3")];
+    assert_eq!(at(line, "Some show"), at(&head, "Artist"));
+
+    // With less room the album follows the artists.
+    let rows = screen(&mut app, 100, 34);
+    assert!(!header(&rows).contains("Album"));
+    assert!(rows[row(&rows, "Queued 1")].contains("First, Second · Some"));
+}
+
+#[test]
 fn sources_are_shown_as_configured() {
     use ma_tui::config::Source;
     let mapped = |index: usize, domains: &[&str]| {
