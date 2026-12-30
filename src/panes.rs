@@ -10,7 +10,7 @@ use crate::{
     music::{Media, Target, PAGE_SIZE},
     now_playing, source,
     theme::Palette,
-    ui::{self, App, Focus, Search},
+    ui::{self, App, Focus, Search, TrackView},
 };
 use crossterm::event::KeyCode;
 use ratatui::{
@@ -541,6 +541,14 @@ fn filter_label(frame: &mut Frame, app: &App, area: Rect, pane: Pane, focused: b
     app.mouse.add(place, Spot::Filter(pane));
 }
 
+/// The album of a queued track, or nothing for what has none, like an episode.
+fn queue_album(item: &TrackView) -> &str {
+    match &item.media {
+        Some(media) if media.kind == "track" => &media.album,
+        _ => "",
+    }
+}
+
 fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let palette = app.palette;
     let focused = app.focus == Focus::Queue;
@@ -572,6 +580,9 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     let roomy = area.width >= 60;
     let media = app.queue.iter().filter_map(|track| track.media.as_ref());
     let shown = shown(app, area.width >= 80, media);
+    // As in a listing of tracks. Until there is room, albums follow the artists.
+    let albums = area.width >= if shown == Shown::Name { 100 } else { 90 }
+        && app.queue.iter().any(|track| !queue_album(track).is_empty());
     // What the number, the length and the space around them leave.
     let mut room = area.width.saturating_sub(3 + 7 + 2 * 2) as usize;
     if shown == Shown::Code {
@@ -596,7 +607,15 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
             Cell::new(credited(&track.title, &track.artist, room, palette))
         });
         if roomy {
-            cells.push(Cell::new(track.artist.as_str()));
+            let album = queue_album(track);
+            // Without an album there is nothing to take out of the byline.
+            cells.push(Cell::new(match &track.media {
+                Some(media) if albums && !album.is_empty() => media.artist.as_str(),
+                _ => track.artist.as_str(),
+            }));
+            if albums {
+                cells.push(Cell::new(album));
+            }
         }
         if shown == Shown::Name {
             cells.push(Cell::new(source_name(sources, palette)));
@@ -617,6 +636,10 @@ fn draw_queue(frame: &mut Frame, app: &App, area: Rect, covers: bool) {
     }
     if roomy {
         header.push("Artist");
+        widths.push(Constraint::Fill(2));
+    }
+    if albums {
+        header.push("Album");
         widths.push(Constraint::Fill(2));
     }
     if shown == Shown::Name {
