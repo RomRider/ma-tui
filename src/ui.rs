@@ -775,6 +775,8 @@ pub struct App {
     /// Persistent identity of MA-TUI's own endpoint, for explaining an empty
     /// visualizer when a different speaker is selected.
     pub local_endpoint: Option<String>,
+    /// Whether that endpoint is another running copy of MA-TUI, not this one.
+    pub speaker_elsewhere: bool,
     pub content: Focus,
     pub menu: Option<crate::controls::Menu>,
     pub queue_id: String,
@@ -856,6 +858,7 @@ impl Default for App {
             spectrum: None,
             visualizer: crate::visualizer::Meter::default(),
             local_endpoint: None,
+            speaker_elsewhere: false,
             content: Focus::Music,
             menu: None,
             queue_id: String::new(),
@@ -1032,6 +1035,13 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         rows[6],
     );
 }
+
+/// Said once by a copy that leaves the speaker to one already running.
+pub const ELSEWHERE: &str =
+    "Another MA-TUI is running and plays the music; this one is a remote control";
+
+/// Said when that one has gone.
+pub const TAKEN_OVER: &str = "This MA-TUI now plays the music on this computer";
 
 /// What the bottom of the screen says above the key hints. Without them it is
 /// one line: the status, local audio only when it is in trouble, and the key
@@ -1703,6 +1713,9 @@ fn spectrum(app: &mut App, width: u16) -> Option<String> {
         Some(Ok(_)) => None,
         Some(Err("no local audio")) => Some(app.silence()),
         Some(Err(reason)) => Some(reason.into()),
+        None if app.speaker_elsewhere => {
+            Some("another running MA-TUI is the speaker on this computer".into())
+        }
         None => Some("local audio is off · MA-TUI is not a speaker this run".into()),
     }
 }
