@@ -184,6 +184,30 @@ impl App {
         })
     }
 
+    /// Show the page that `open` opens. Going back from it leads to the search
+    /// results if those are what it covers.
+    fn open_page(&mut self, open: impl FnOnce(&mut crate::music::Browser) -> Action) -> Action {
+        let from_results = self.content == Focus::Search;
+        if from_results {
+            self.music.close_results();
+        }
+        let action = open(&mut self.music);
+        self.music.page.from_results = from_results;
+        self.focus = Focus::Music;
+        self.content = Focus::Music;
+        action
+    }
+
+    /// Go back one page.
+    pub(crate) fn leave_page(&mut self) {
+        let to_results = self.music.page.from_results;
+        self.music.back();
+        if to_results {
+            self.focus = Focus::Search;
+            self.content = Focus::Search;
+        }
+    }
+
     /// Seek relative to the position already on screen, so repeated presses
     /// accumulate without a queue request each time. The next poll corrects it.
     fn seek(&mut self, delta: f64) -> Action {
@@ -309,30 +333,6 @@ impl App {
             }
         } else if self.editing && !append_paste(&mut self.query, text, 256) {
             self.status = "Paste exceeds the search field's 256-byte limit".into();
-        }
-    }
-
-    /// Show the page that `open` opens. Going back from it leads to the search
-    /// results if those are what it covers.
-    fn open_page(&mut self, open: impl FnOnce(&mut crate::music::Browser) -> Action) -> Action {
-        let from_results = self.content == Focus::Search;
-        if from_results {
-            self.music.close_results();
-        }
-        let action = open(&mut self.music);
-        self.music.page.from_results = from_results;
-        self.focus = Focus::Music;
-        self.content = Focus::Music;
-        action
-    }
-
-    /// Go back one page.
-    pub(crate) fn leave_page(&mut self) {
-        let to_results = self.music.page.from_results;
-        self.music.back();
-        if to_results {
-            self.focus = Focus::Search;
-            self.content = Focus::Search;
         }
     }
 
