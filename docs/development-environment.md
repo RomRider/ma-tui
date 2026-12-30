@@ -5,6 +5,26 @@ headers on PATH. A repository-local toolchain/sysroot was used rather than chang
 system packages. `.tools/` and `target/` are ignored; they are not distributable
 application files. Normal developer machines should use the setup in README.md.
 
+## Dev container
+
+`.devcontainer/` has what the pull-request checks need, on the Ubuntu release CI uses:
+stable Rust with rustfmt and clippy, the ALSA headers, uv and cargo-audit, besides `gh`
+and Claude Code. In VS Code, run **Dev Containers: Reopen in Container**.
+
+Docker volumes keep these when the container is rebuilt: the logins and settings of
+Claude Code and `gh`, the configuration of MA-TUI, the shell history, the downloaded
+crates and `target/`. They start empty and are apart from the files of the host, so log
+in once inside with `claude` and `gh auth login`. The volumes are named `ma-tui-*`;
+remove one with `docker volume rm` to start over.
+
+Claude's memory can also be kept in a git repository of your own, by setting
+`CLAUDE_MEMORY_REPO`, `CLAUDE_MEMORY_USER` and `CLAUDE_MEMORY_TOKEN` on the host. The
+repository has to have a `devcontainer-setup.sh`, which is run with the name of this
+folder. Without the three variables nothing is cloned.
+
+The container has no sound device and no keyring: `ma-tui` runs there as a remote
+control, and asks for the login each time.
+
 ## Reuse the existing local setup
 
 From the repository root, in Bash:

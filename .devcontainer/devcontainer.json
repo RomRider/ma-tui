@@ -1,0 +1,49 @@
+{
+  "name": "MA-TUI",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    // Keeps .claude.json, which is otherwise beside the directory, in the volume.
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  // Optional: a git repository of your own that keeps Claude's memory. Without
+  // all three on the host, nothing is cloned and Claude's settings stay as they are.
+  "remoteEnv": {
+    "CLAUDE_MEMORY_REPO": "${localEnv:CLAUDE_MEMORY_REPO}",
+    "CLAUDE_MEMORY_USER": "${localEnv:CLAUDE_MEMORY_USER}",
+    "CLAUDE_MEMORY_TOKEN": "${localEnv:CLAUDE_MEMORY_TOKEN}"
+  },
+  // These outlive a rebuild. All clones share them, except the build output.
+  "mounts": [
+    "source=ma-tui-claude,target=/home/vscode/.claude,type=volume",
+    "source=ma-tui-gh,target=/home/vscode/.config/gh,type=volume",
+    "source=ma-tui-config,target=/home/vscode/.config/ma-tui,type=volume",
+    "source=ma-tui-history,target=/home/vscode/.history,type=volume",
+    "source=ma-tui-cargo-registry,target=/home/vscode/.cargo/registry,type=volume",
+    "source=ma-tui-cargo-git,target=/home/vscode/.cargo/git,type=volume",
+    // Apart from the target/ of the host, which another system built.
+    "source=ma-tui-target-${devcontainerId},target=${containerWorkspaceFolder}/target,type=volume"
+  ],
+  // Docker would create a missing target/ on the host as root.
+  "initializeCommand": "mkdir -p target",
+  "postCreateCommand": {
+    "build": "sudo chown vscode: target && cargo fetch --locked",
+    "claude-memory": "if [ -n \"$CLAUDE_MEMORY_REPO\" ] && [ -n \"$CLAUDE_MEMORY_USER\" ] && [ -n \"$CLAUDE_MEMORY_TOKEN\" ]; then timeout 60 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 -c credential.helper= -c \"credential.helper=!f() { echo username=\\$CLAUDE_MEMORY_USER; echo password=\\$CLAUDE_MEMORY_TOKEN; }; f\" clone -q \"$CLAUDE_MEMORY_REPO\" ~/claude-memory && ~/claude-memory/devcontainer-setup.sh ${localWorkspaceFolderBasename}; fi"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "rust-lang.rust-analyzer",
+        "vadimcn.vscode-lldb",
+        "tamasfe.even-better-toml"
+      ],
+      "settings": {
+        "rust-analyzer.check.command": "clippy"
+      }
+    }
+  }
+}
