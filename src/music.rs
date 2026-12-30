@@ -730,6 +730,13 @@ impl Browser {
         };
         self.reload()
     }
+    /// Close what was opened from the search results, and anything opened from
+    /// there, so that pages from one result do not pile up under the next.
+    pub fn close_results(&mut self) {
+        while self.page.from_results || self.history.iter().any(|page| page.from_results) {
+            self.back();
+        }
+    }
     pub fn reload(&mut self) -> Action {
         self.generation += 1;
         self.error.clear();
@@ -749,13 +756,6 @@ impl Browser {
         self.loading = false;
         self.error.clear();
         self.page = self.history.pop().unwrap_or_default();
-    }
-    /// Close what was opened from the search results, and anything opened from
-    /// there, so that pages from one result do not pile up under the next.
-    pub fn close_results(&mut self) {
-        while self.page.from_results || self.history.iter().any(|page| page.from_results) {
-            self.back();
-        }
     }
     pub fn apply(
         &mut self,
