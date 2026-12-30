@@ -312,6 +312,30 @@ impl App {
         }
     }
 
+    /// Show the page that `open` opens. Going back from it leads to the search
+    /// results if those are what it covers.
+    fn open_page(&mut self, open: impl FnOnce(&mut crate::music::Browser) -> Action) -> Action {
+        let from_results = self.content == Focus::Search;
+        if from_results {
+            self.music.close_results();
+        }
+        let action = open(&mut self.music);
+        self.music.page.from_results = from_results;
+        self.focus = Focus::Music;
+        self.content = Focus::Music;
+        action
+    }
+
+    /// Go back one page.
+    pub(crate) fn leave_page(&mut self) {
+        let to_results = self.music.page.from_results;
+        self.music.back();
+        if to_results {
+            self.focus = Focus::Search;
+            self.content = Focus::Search;
+        }
+    }
+
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
         use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
         if key.kind == KeyEventKind::Release {
@@ -424,9 +448,7 @@ impl App {
             if let Some(media) = media {
                 if key.code == KeyCode::Enter {
                     if let Some(target) = media.open.clone() {
-                        self.focus = Focus::Music;
-                        self.content = Focus::Music;
-                        return self.music.open(target, &media);
+                        return self.open_page(|music| music.open(target, &media));
                     }
                 }
                 if matches!(key.code, KeyCode::Enter | KeyCode::Char('P')) {
@@ -528,7 +550,7 @@ impl App {
                         self.focus = Focus::Music;
                         self.content = Focus::Music;
                     }
-                    Focus::Music if !self.music.history.is_empty() => self.music.back(),
+                    Focus::Music if !self.music.history.is_empty() => self.leave_page(),
                     _ => {}
                 }
                 Action::None

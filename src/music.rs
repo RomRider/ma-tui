@@ -495,6 +495,8 @@ pub struct Page {
     /// URI-keyed selection follows this page into history, not the cursor.
     pub selected: HashSet<String>,
     pub next: Option<Target>,
+    /// Opened from the search results, which going back leads to.
+    pub from_results: bool,
 }
 impl Page {
     /// Whether this page lists one album or playlist, in its own order.
@@ -607,6 +609,7 @@ impl Default for Page {
             items,
             cursor: 0,
             next: None,
+            from_results: false,
             selected: HashSet::new(),
         }
     }
@@ -705,6 +708,7 @@ impl Browser {
             cursor: 0,
             selected: HashSet::new(),
             next: None,
+            from_results: false,
         };
         self.reload()
     }
@@ -712,6 +716,7 @@ impl Browser {
     pub fn replace(&mut self, target: Target) -> Action {
         let title = std::mem::take(&mut self.page.title);
         let uri = std::mem::take(&mut self.page.uri);
+        let from_results = self.page.from_results;
         self.page = Page {
             target,
             uri,
@@ -721,6 +726,7 @@ impl Browser {
             cursor: 0,
             selected: HashSet::new(),
             next: None,
+            from_results,
         };
         self.reload()
     }
@@ -743,6 +749,13 @@ impl Browser {
         self.loading = false;
         self.error.clear();
         self.page = self.history.pop().unwrap_or_default();
+    }
+    /// Close what was opened from the search results, and anything opened from
+    /// there, so that pages from one result do not pile up under the next.
+    pub fn close_results(&mut self) {
+        while self.page.from_results || self.history.iter().any(|page| page.from_results) {
+            self.back();
+        }
     }
     pub fn apply(
         &mut self,
@@ -1319,7 +1332,7 @@ pub fn key(app: &mut App, key: KeyEvent) -> Option<Action> {
 
     match key.code {
         KeyCode::Backspace => {
-            app.music.back();
+            app.leave_page();
             Some(Action::None)
         }
         KeyCode::Char('f') | KeyCode::Char('F')
