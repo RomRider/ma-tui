@@ -124,7 +124,17 @@ use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
 use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
 
+// Named by path because the tests include this file as a module of their own.
+#[path = "sendspin_wire.rs"]
+mod sendspin_wire;
+
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn socket_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
+    tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(1024 * 1024))
+        .max_frame_size(Some(1024 * 1024))
+}
 
 /// Authentication errors deliberately contain neither credentials nor peer input.
 pub(crate) async fn authenticate(
@@ -136,11 +146,7 @@ pub(crate) async fn authenticate(
     tokio::time::timeout(deadline, async {
         let (mut socket, _) = tokio_tungstenite::connect_async_with_config(
             url.as_str(),
-            Some(
-                tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
-                    .max_message_size(Some(1024 * 1024))
-                    .max_frame_size(Some(1024 * 1024)),
-            ),
+            Some(socket_config()),
             false,
         )
         .await
@@ -180,7 +186,7 @@ use sendspin::protocol::messages::{
 };
 use sendspin::ProtocolClientBuilder;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
     mpsc as thread_channel, Arc,
 };
 use tokio::sync::{mpsc, oneshot, watch};
@@ -200,6 +206,25 @@ pub struct AudioConfig {
     pub output_buffer_frames: Option<u32>,
     pub volume: u8,
     pub muted: bool,
+    /// The server's API schema, 0 until it is known. Without it the server is
+    /// taken for an old one, which newer ones accept.
+    pub schema: Option<Arc<AtomicU32>>,
+}
+impl AudioConfig {
+    /// Whether the server knows the current Sendspin message names. Waits a
+    /// moment for the schema, which is asked for as the player starts.
+    async fn current_names(&self) -> bool {
+        let Some(schema) = &self.schema else {
+            return false;
+        };
+        for _ in 0..30 {
+            match schema.load(Ordering::Relaxed) {
+                0 => tokio::time::sleep(Duration::from_millis(100)).await,
+                known => return known >= sendspin_wire::SCHEMA,
+            }
+        }
+        false
+    }
 }
 pub struct AudioHandle {
     pub status: watch::Receiver<AudioStatus>,
@@ -888,6 +913,7 @@ async fn session(
         epoch,
         feedback,
     } = io;
+    let current_names = config.current_names().await;
     let socket = authenticate(
         url,
         &config.token,
@@ -908,7 +934,15 @@ async fn session(
         // confirms it when the audio worker has applied it.
         .automatic_player_state(false)
         .build();
-    let client = tokio::time::timeout(Duration::from_secs(10), builder.accept(socket))
+    let accepted = async {
+        if current_names {
+            let relayed = sendspin_wire::relay(socket, socket_config()).await;
+            builder.accept(relayed).await
+        } else {
+            builder.accept(socket).await
+        }
+    };
+    let client = tokio::time::timeout(Duration::from_secs(10), accepted)
         .await
         .map_err(|_| anyhow::anyhow!("Sendspin handshake timed out"))?
         .map_err(|_| anyhow::anyhow!("Sendspin handshake failed"))?;
