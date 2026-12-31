@@ -3,7 +3,7 @@ use crate::ui::{self, Action, App};
 use anyhow::{bail, Result};
 use crossterm::{cursor, event, execute, terminal};
 use std::{
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
     time::Duration,
 };
 
@@ -37,6 +37,28 @@ impl Drop for Restore {
     }
 }
 
+/// How long a loop that no longer answers may hold up a requested exit.
+const STUCK: Duration = Duration::from_secs(5);
+
+/// Wait for input, and report whether the terminal is gone.
+///
+/// crossterm must not be asked to read from a closed terminal: it retries the
+/// failing read for ever, on a full core, and never returns. A resize arrives
+/// as a signal, which ends the wait early.
+fn closed(wait: Duration) -> bool {
+    use rustix::event::{poll, PollFd, PollFlags, Timespec};
+    let stdin = io::stdin();
+    let mut fds = [PollFd::new(&stdin, PollFlags::IN)];
+    let wait = Timespec {
+        tv_sec: 0,
+        tv_nsec: wait.subsec_nanos().into(),
+    };
+    poll(&mut fds, Some(&wait)).is_ok()
+        && fds[0]
+            .revents()
+            .intersects(PollFlags::HUP | PollFlags::ERR | PollFlags::NVAL)
+}
+
 /// Blocking rendering loop. Network/audio run on separate runtime workers.
 ///
 /// `tick` reports whether it changed anything on screen, so a still interface
@@ -52,11 +74,17 @@ pub fn run(
     }
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    // What closing the window sends.
+    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let quit = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let signal_quit = quit.clone();
     let _signals = SignalTask(tokio::spawn(async move {
-        tokio::select! { _=terminate.recv()=>{}, _=interrupt.recv()=>{} }
+        tokio::select! { _=terminate.recv()=>{}, _=interrupt.recv()=>{}, _=hangup.recv()=>{} }
         signal_quit.store(true, std::sync::atomic::Ordering::Release);
+        // This task ends with the loop, so getting past here means that the
+        // loop is stuck, as when the terminal closes in the middle of a read.
+        tokio::time::sleep(STUCK).await;
+        std::process::exit(1);
     }));
     static PANIC_HOOK: std::sync::Once = std::sync::Once::new();
     PANIC_HOOK.call_once(|| {
@@ -89,7 +117,9 @@ pub fn run(
         execute!(io::stdout(), event::EnableMouseCapture)?;
     }
     let backend = ratatui::backend::CrosstermBackend::new(io::stdout());
-    let mut terminal = ratatui::Terminal::new(backend)?;
+    // Dropping it shows the cursor, and panics when the terminal is gone, which
+    // would skip the rest of the shutdown. `Restore` shows the cursor anyway.
+    let mut terminal = std::mem::ManuallyDrop::new(ratatui::Terminal::new(backend)?);
     let theme_paths = crate::theme::paths();
     crate::theme::reload(&mut app.palette, &theme_paths);
     let mut theme_check = std::time::Instant::now();
@@ -153,8 +183,8 @@ pub fn run(
                 // not on the frames in between.
                 // Kitty images are objects, and are simply deleted.
                 if drawn_art.is_some() && app.renderer == Renderer::Kitty {
-                    print!("{}", artwork::kitty_delete());
-                    io::Write::flush(&mut io::stdout())?;
+                    write!(io::stdout(), "{}", artwork::kitty_delete())?;
+                    io::stdout().flush()?;
                 } else if drawn_art.is_some() {
                     terminal.clear()?;
                     terminal.draw(|frame| ui::draw(frame, &mut app))?;
@@ -167,8 +197,8 @@ pub fn run(
                             Renderer::Kitty => art.kitty((width, height), area.width, area.height),
                             _ => art.sixel(width, height),
                         };
-                        print!("{image}");
-                        io::Write::flush(&mut io::stdout())?;
+                        write!(io::stdout(), "{image}")?;
+                        io::stdout().flush()?;
                     }
                 }
                 drawn_art = stamp;
@@ -180,7 +210,11 @@ pub fn run(
         } else {
             Duration::from_millis(50)
         };
-        if event::poll(interval)? {
+        // Events already read come first; only then is there a wait for more.
+        if closed(Duration::ZERO) || (!event::poll(Duration::ZERO)? && closed(interval)) {
+            break;
+        }
+        if event::poll(Duration::ZERO)? {
             let action = match event::read()? {
                 event::Event::Key(key) => {
                     dirty = true;

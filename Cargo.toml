@@ -11,6 +11,7 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 cpal = "0.18"
 crossterm = "0.29"
+rustix = { version = "1", features = ["event"] }
 futures-util = "0.3"
 parking_lot = "0.12"
 ratatui = "0.30"

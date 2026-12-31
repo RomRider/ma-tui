@@ -46,6 +46,11 @@ pub enum Target {
         id: String,
         provider: String,
     },
+    /// Albums of others that a library artist has a track on, newest first.
+    AppearsOn {
+        id: String,
+        provider: String,
+    },
     /// A podcast's episodes, newest first, a page at a time. An audiobook is
     /// not a folder: it is one playable item, and its chapters come from the
     /// full item (`crate::chapters`).
@@ -464,7 +469,7 @@ pub fn demo_listing(target: &Target) -> Vec<Media> {
     let kind = match target {
         Target::Home => return Page::default().items,
         Target::Library { kind, .. } => kind.media_type(),
-        Target::Artist { .. } => "album",
+        Target::Artist { .. } | Target::AppearsOn { .. } => "album",
         Target::Providers { .. } => "playlist",
         Target::Podcast { .. } | Target::UnplayedEpisodes => "podcast_episode",
         Target::Album { .. }
@@ -514,6 +519,8 @@ pub struct Page {
     /// URI-keyed selection follows this page into history, not the cursor.
     pub selected: HashSet<String>,
     pub next: Option<Target>,
+    /// Opened from the search results, which going back leads to.
+    pub from_results: bool,
 }
 impl Page {
     /// Whether this page lists one album or playlist, in its own order.
@@ -626,6 +633,7 @@ impl Default for Page {
             items,
             cursor: 0,
             next: None,
+            from_results: false,
             selected: HashSet::new(),
         }
     }
@@ -724,6 +732,7 @@ impl Browser {
             cursor: 0,
             selected: HashSet::new(),
             next: None,
+            from_results: false,
         };
         self.reload()
     }
@@ -731,6 +740,7 @@ impl Browser {
     pub fn replace(&mut self, target: Target) -> Action {
         let title = std::mem::take(&mut self.page.title);
         let uri = std::mem::take(&mut self.page.uri);
+        let from_results = self.page.from_results;
         self.page = Page {
             target,
             uri,
@@ -740,8 +750,16 @@ impl Browser {
             cursor: 0,
             selected: HashSet::new(),
             next: None,
+            from_results,
         };
         self.reload()
+    }
+    /// Close what was opened from the search results, and anything opened from
+    /// there, so that pages from one result do not pile up under the next.
+    pub fn close_results(&mut self) {
+        while self.page.from_results || self.history.iter().any(|page| page.from_results) {
+            self.back();
+        }
     }
     pub fn reload(&mut self) -> Action {
         self.generation += 1;
@@ -985,6 +1003,29 @@ impl ApiClient {
         Ok((items, None))
     }
 
+    /// The row of an artist that leads to the albums of others. The server
+    /// only knows them for a library artist; it is left out when there are
+    /// none, or when that cannot be told.
+    async fn appears_on(&self, target: &Target) -> Option<Media> {
+        let Target::Artist { id, provider } = target else {
+            return None;
+        };
+        if provider != "library" || !self.schema_at_least(APPEARS_ON_SCHEMA) {
+            return None;
+        }
+        let args = json!({"item_id":id,"provider_instance_id_or_domain":provider});
+        let count = self
+            .command("music/artists/artist_appears_on_count", args)
+            .await
+            .ok()?
+            .as_u64()
+            .filter(|count| *count > 0)?;
+        let (id, provider) = (id.clone(), provider.clone());
+        let mut folder = Media::folder("Appears on", Target::AppearsOn { id, provider });
+        folder.detail = format!("{count} album{}", if count == 1 { "" } else { "s" });
+        Some(folder)
+    }
+
     pub async fn browse(&self, target: &Target) -> Result<(Vec<Media>, Option<Target>)> {
         let (command, args, hint) = match target {
             Target::Home => return Ok((Page::default().items, None)),
@@ -1032,6 +1073,11 @@ impl ApiClient {
                 whole(id, provider),
                 "track",
             ),
+            Target::AppearsOn { id, provider } => (
+                "music/artists/artist_appears_on".into(),
+                whole(id, provider),
+                "album",
+            ),
             Target::Podcast {
                 id,
                 provider,
@@ -1069,11 +1115,17 @@ impl ApiClient {
             ),
             Target::Providers { path } => ("music/browse".into(), json!({"path":path}), ""),
         };
-        let value = self.command(&command, args).await?;
+        let (value, appears_on) =
+            tokio::join!(self.command(&command, args), self.appears_on(target));
+        let value = value?;
         let rows = value
             .as_array()
             .ok_or_else(|| anyhow!("Invalid music listing"))?;
         let mut items: Vec<_> = rows.iter().map(|v| Media::parse(v, hint)).collect();
+        // Below the tracks, which go in front of it next.
+        if let Some(folder) = appears_on {
+            items.insert(0, folder);
+        }
         if let Target::Artist { id, provider } = target {
             items.insert(
                 0,
@@ -1105,6 +1157,9 @@ impl ApiClient {
         Ok((items, next))
     }
 }
+
+/// The first released API schema with `artist_appears_on`, that of 2.11.0.
+const APPEARS_ON_SCHEMA: u32 = 133;
 
 /// The whole of a collection: 2.11 answers with its first 500 items unless
 /// told otherwise, and 2.10 always answers with all of them.
@@ -1356,7 +1411,7 @@ pub fn key(app: &mut App, key: KeyEvent) -> Option<Action> {
 
     match key.code {
         KeyCode::Backspace => {
-            app.music.back();
+            app.leave_page();
             Some(Action::None)
         }
         KeyCode::Char('f') | KeyCode::Char('F')

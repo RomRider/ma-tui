@@ -275,6 +275,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
         Update::Queue(id, result) if app.selected_id.as_deref() == Some(id.as_str()) => {
             match result {
                 Ok(queue) => {
+                    app.forget_queue_error();
                     let highlighted = app.queue.get(app.queue_cursor).map(|t| t.id.clone());
                     app.queue_id = queue.id;
                     app.queue_details = queue.details;
@@ -285,7 +286,7 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     };
                     app.artist = display(queue.current_artist);
                     app.elapsed = queue.elapsed;
-                    app.elapsed_at = Some(std::time::Instant::now());
+                    app.elapsed_at = Some(queue.measured.unwrap_or_else(std::time::Instant::now));
                     app.duration = queue.duration;
                     app.queue = queue
                         .items
@@ -311,7 +312,8 @@ pub fn apply(app: &mut App, event: Update) -> Option<crate::ui::Action> {
                     app.elapsed = 0.0;
                     app.elapsed_at = None;
                     app.duration = 0.0;
-                    app.status = error;
+                    app.status = error.clone();
+                    app.queue_error = error;
                 }
             }
         }

@@ -295,7 +295,10 @@ fn a_tracks_menu_opens_its_lyrics_without_a_speaker() {
 async fn the_whole_track_is_sent_and_only_when_asked() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let track = json!({"uri":URI,"item_id":"7","provider":"library","name":"Song",
-                       "media_type":"track","metadata":{"description":null}});
+                       "media_type":"track","metadata":{"description":null},
+                       "provider_mappings":[
+                           {"item_id":"gone","provider_instance":"plex--a","available":false},
+                           {"item_id":"abc","provider_instance":"spotify--b","available":true}]});
     let (asked, mut commands) = tokio::sync::mpsc::unbounded_channel();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -320,6 +323,12 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
             let command = request["command"].as_str().unwrap().to_owned();
             let body = match command.as_str() {
                 "music/item_by_uri" => full.clone(),
+                // What it stored for the library track, and then finds online.
+                "metadata/get_track_lyrics"
+                    if request["args"]["track"]["provider"] == "library" =>
+                {
+                    json!([null, null])
+                }
                 "metadata/get_track_lyrics" => json!([null, "[00:01.00]Sung"]),
                 "players/all" => json!([]),
                 other => panic!("unexpected command: {other}"),
@@ -366,6 +375,14 @@ async fn the_whole_track_is_sent_and_only_when_asked() {
     assert_eq!(
         commands.recv().await.unwrap(),
         ("metadata/get_track_lyrics".into(), json!({"track": track}))
+    );
+    let mut copy = track.clone();
+    copy["item_id"] = json!("abc");
+    copy["provider"] = json!("spotify--b");
+    copy.as_object_mut().unwrap().remove("uri");
+    assert_eq!(
+        commands.recv().await.unwrap(),
+        ("metadata/get_track_lyrics".into(), json!({"track": copy}))
     );
     assert!(commands.try_recv().is_err());
     controller.shutdown().await;

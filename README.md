@@ -78,6 +78,8 @@ registers its persistent Sendspin identity and selects it when it appears.
 Registration issues no play command, but Music Assistant can send audio to the
 endpoint. Opening settings disconnects it until you return; quitting stops local
 audio. `--remote-only` and `--local` override registration.
+Only one running MA-TUI is the speaker; another one started beside it says so and
+is a remote control for it, until the first one has quit and it takes its place.
 
 Local audio follows the desktop's ALSA/PipeWire routing; an explicitly selected
 missing device fails visibly rather than falling back, and `--list-devices` lists
@@ -170,7 +172,7 @@ playback.
 | + / - | Volume up/down (the server chooses the step) |
 | Left / Right | Seek backward/forward 10 seconds |
 | ( / ) | Previous / next chapter of the playing audiobook or episode; ( restarts the current chapter after its first few seconds |
-| / | Search; Enter submits, Esc cancels |
+| / | Search, starting from the last one; Enter submits, Ctrl-U clears the text, Esc cancels |
 | b / F3 | Open music browser |
 | Enter in music/search | Open a collection/folder, or open a playable item's menu |
 | P in music/search | Open the full playback menu for the highlighted item |
@@ -187,12 +189,12 @@ playback.
 | A in music/search | Choose Replace queue or Add to queue for selected tracks in displayed order |
 | a in music/search | Add a playable single item immediately; choose replace/add for an album, playlist or folder |
 | N in music/search | Play the highlighted item next |
-| Backspace in music | Go back, restoring the previous selection |
+| Backspace in music | Go back, restoring the previous selection; to the search results if the page was opened from them |
 | [ / ] in music | Previous / next library page (100 items per page) |
 | o in music | Cycle the library sort |
 | Ctrl-F in music | Filter the current library listing; Enter applies, Esc cancels |
 | F4 | Focus the queue pane |
-| Esc | Leave search, go back in the browser, or close a menu |
+| Esc | Leave search, go back in the browser (to the search results if the page was opened from them), or close a menu |
 | Enter in queue | Play highlighted existing queue item |
 | Delete in queue | Remove highlighted item |
 | c in queue | Clear the active queue and stop playback |
@@ -241,7 +243,9 @@ provider keeps bookmarks itself.
 
 Search covers tracks, albums, artists, playlists, radio, audiobooks and podcasts
 (up to 50 results per type). Album and playlist results open their tracks; artists
-open albums and a top-tracks folder. Provider folders can expose music outside
+open albums and a top-tracks folder. On Music Assistant
+2.11 and later, an artist of your library also has **Appears on**: the albums of others
+that a track of theirs in your library is on. Provider folders can expose music outside
 your saved library.
 
 Controls target the selected player. Group queue ownership is resolved separately
@@ -270,8 +274,9 @@ the Waybar/Omarchy bar can show the title, artists, album, cover URL, length,
 position, status, volume, shuffle and repeat. They can play, pause, stop, move
 between queue items, seek, and change volume, shuffle or repeat on the selected
 player. `mpris = true` is the default; set it to `false` to disable this
-integration. If another MA-TUI instance already owns the name, this one continues
-without MPRIS and shows a notice.
+integration. With several copies running, the one that is this computer's speaker
+has these controls, and the copy that takes its place gets them too. If none is a
+speaker, the first one started has them.
 
 `notifications = false` is the default. Set it to `true` to show a desktop
 notification for each new track while playing, replacing the previous one.

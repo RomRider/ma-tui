@@ -124,7 +124,17 @@ use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
 use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
 
+// Named by path because the tests include this file as a module of their own.
+#[path = "sendspin_wire.rs"]
+mod sendspin_wire;
+
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn socket_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
+    tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(1024 * 1024))
+        .max_frame_size(Some(1024 * 1024))
+}
 
 /// Authentication errors deliberately contain neither credentials nor peer input.
 pub(crate) async fn authenticate(
@@ -136,11 +146,7 @@ pub(crate) async fn authenticate(
     tokio::time::timeout(deadline, async {
         let (mut socket, _) = tokio_tungstenite::connect_async_with_config(
             url.as_str(),
-            Some(
-                tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
-                    .max_message_size(Some(1024 * 1024))
-                    .max_frame_size(Some(1024 * 1024)),
-            ),
+            Some(socket_config()),
             false,
         )
         .await
@@ -180,7 +186,7 @@ use sendspin::protocol::messages::{
 };
 use sendspin::ProtocolClientBuilder;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
     mpsc as thread_channel, Arc,
 };
 use tokio::sync::{mpsc, oneshot, watch};
@@ -200,14 +206,43 @@ pub struct AudioConfig {
     pub output_buffer_frames: Option<u32>,
     pub volume: u8,
     pub muted: bool,
+    /// The server's API schema, 0 until it is known. Without it the server is
+    /// taken for an old one, which newer ones accept.
+    pub schema: Option<Arc<AtomicU32>>,
+}
+impl AudioConfig {
+    /// Whether the server knows the current Sendspin message names. Waits a
+    /// moment for the schema, which is asked for as the player starts.
+    async fn current_names(&self) -> bool {
+        let Some(schema) = &self.schema else {
+            return false;
+        };
+        for _ in 0..30 {
+            match schema.load(Ordering::Relaxed) {
+                0 => tokio::time::sleep(Duration::from_millis(100)).await,
+                known => return known >= sendspin_wire::SCHEMA,
+            }
+        }
+        false
+    }
 }
 pub struct AudioHandle {
     pub status: watch::Receiver<AudioStatus>,
     cancel: watch::Sender<bool>,
     stop: Arc<AtomicBool>,
+    leaving: Arc<AtomicBool>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
 impl AudioHandle {
+    /// Shut down and tell the server that this speaker is gone. Without that it
+    /// takes the end of the connection for a fault: it keeps what was playing
+    /// for minutes, and plays on by itself once the speaker is back.
+    pub async fn leave(self) {
+        self.leaving.store(true, Ordering::Release);
+        self.shutdown().await;
+    }
+
+    /// Shut down as if the connection was lost, for a speaker that comes back.
     pub async fn shutdown(mut self) {
         self.stop.store(true, Ordering::Release);
         let _ = self.cancel.send(true);
@@ -690,6 +725,8 @@ where
     });
     let (cancel, mut cancellation) = watch::channel(false);
     let stop = Arc::new(AtomicBool::new(false));
+    let leaving = Arc::new(AtomicBool::new(false));
+    let task_leaving = leaving.clone();
     let epoch = Arc::new(AtomicU64::new(0));
     let mut gain = Gain {
         volume: config.volume,
@@ -744,9 +781,17 @@ where
                         "Connecting to authenticated audio proxy",
                     );
                     let started = std::time::Instant::now();
+                    let mut connected = None;
                     let result = tokio::select! {
                         biased;
-                        _ = cancellation.changed() => break,
+                        _ = cancellation.changed() => {
+                            if task_leaving.load(Ordering::Acquire) {
+                                if let Some(connected) = connected {
+                                    say_goodbye(connected).await;
+                                }
+                            }
+                            break;
+                        },
                         r = &mut done_rx => {
                             finished = Some(r.unwrap_or((false, None)));
                             worker_stopped(&status_tx);
@@ -758,6 +803,7 @@ where
                                 queued_audio: &queued_audio,
                                 epoch: &epoch,
                                 feedback: &mut feedback_rx,
+                                connected: &mut connected,
                             },
                             &status_tx) => r,
                     };
@@ -864,6 +910,7 @@ where
         status: status_rx,
         cancel,
         stop,
+        leaving,
         task: Some(task),
     })
 }
@@ -873,7 +920,30 @@ struct SessionIo<'a> {
     queued_audio: &'a AtomicUsize,
     epoch: &'a Arc<AtomicU64>,
     feedback: &'a mut mpsc::Receiver<(u64, Feedback)>,
+    /// Holds the connection once there is one, and ends it when dropped.
+    connected: &'a mut Option<Connected>,
 }
+
+struct Connected {
+    guard: sendspin::ConnectionGuard,
+    relay: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// Leave a server that may not be answering any more.
+async fn say_goodbye(connected: Connected) {
+    const PATIENCE: Duration = Duration::from_secs(1);
+    let _ = tokio::time::timeout(PATIENCE, async {
+        let reason = sendspin::protocol::messages::GoodbyeReason::Shutdown;
+        if connected.guard.disconnect(reason).await.is_ok() {
+            // The program may end right after this, and the relay with it.
+            if let Some(relay) = connected.relay {
+                let _ = relay.await;
+            }
+        }
+    })
+    .await;
+}
+
 async fn session(
     config: &AudioConfig,
     url: &url::Url,
@@ -887,7 +957,9 @@ async fn session(
         queued_audio,
         epoch,
         feedback,
+        connected,
     } = io;
+    let current_names = config.current_names().await;
     let socket = authenticate(
         url,
         &config.token,
@@ -908,7 +980,15 @@ async fn session(
         // confirms it when the audio worker has applied it.
         .automatic_player_state(false)
         .build();
-    let client = tokio::time::timeout(Duration::from_secs(10), builder.accept(socket))
+    let accepted = async {
+        if current_names {
+            let (relayed, relay) = sendspin_wire::relay(socket, socket_config()).await;
+            builder.accept(relayed).await.map(|c| (c, Some(relay)))
+        } else {
+            builder.accept(socket).await.map(|c| (c, None))
+        }
+    };
+    let (client, relay) = tokio::time::timeout(Duration::from_secs(10), accepted)
         .await
         .map_err(|_| anyhow::anyhow!("Sendspin handshake timed out"))?
         .map_err(|_| anyhow::anyhow!("Sendspin handshake failed"))?;
@@ -921,8 +1001,8 @@ async fn session(
     drop(connection.messages);
     let sender = connection.sender;
     let clock = connection.clock_sync;
-    // Aborts the connection's background tasks when dropped.
-    let _guard = connection.guard;
+    let guard = connection.guard;
+    *connected = Some(Connected { guard, relay });
     let mut player: PlayerSession = connection.player.attach_empty();
     let mut controls = player.controls();
     // A command can be applied between the handshake and this subscription.

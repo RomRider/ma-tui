@@ -22,6 +22,9 @@ dependencies retain their own licenses. Release gates are in `docs/releasing.md`
 Selecting a remote player does not move playback or start local audio. Enabling
 local audio registers an endpoint but does not issue a play command; MA may send
 audio to that endpoint independently, including when a prior queue resumes.
+Quitting, SIGTERM and closing the terminal send `client/goodbye` first, so the
+server ends what was playing there. A dropped connection sends none: the server
+then keeps the session for a while and resumes it when the endpoint is back.
 No automatic fallback from missing explicit headphones/DAC to system speakers.
 
 The pinned CPAL ALSA backend prepares its output after reporting an XRUN.
@@ -105,13 +108,17 @@ own decoder checks, output worker, buffer accounting and device recovery:
 - `PlaybackControl::commit` refuses audio for as long as a stream error is
   retained. The error is taken out and handed to the health policy, and the
   buffer is queued again, so a report that policy tolerates costs no audio.
+- 0.4.0 uses message names from before the protocol's release candidates, which
+  `aiosendspin` 14 accepts with a warning for each. From schema 133 on,
+  `src/sendspin_wire.rs` renames them between the socket and the library. The
+  connection stays unencrypted, which the server also warns about: no released
+  version of the library encrypts, and an encrypted player gets a new identity
+  that has to be approved or paired in Music Assistant.
 
 2.11.1 logs that this client is not yet compliant with its Sendspin 1.0
-protocol: it connects unencrypted, and uses the older `state`,
-`static_delay_ms` and `supported_commands` forms. The server accepts it while
+protocol, because it connects unencrypted. The server accepts it while
 **Allow older Sendspin devices and apps** is on. That is the default, and the
-setting's description says it will be removed in a future release. 0.4.0 has no
-newer form to switch to.
+setting's description says it will be removed in a future release.
 
 Live check, 0.4.0 and 0.3.8 side by side, against disposable 2.11.1 and 2.10.16
 containers with synthetic tones. Output went to ALSA's null sink through a
@@ -760,9 +767,11 @@ retain selected-player and queue checks. Position is estimated between snapshots
 a position jump emits `Seeked`. Artwork is the unauthenticated MA image-proxy URL,
 not an authenticated image fetch.
 
-The name is optional: a name already owned by another instance leaves the TUI
-connected and reports a notice rather than replacing its owner. Notifications are
-also optional and replace the prior notification for each newly playing track.
+The name is asked for by the copy that is the local speaker, or by any copy when
+local playback is off. It is never taken from another instance: a copy that finds
+it owned asks again every two seconds, and only its owner sends notifications.
+Those are optional and replace the prior one for each newly playing track.
+Without a session bus the TUI runs on and shows a notice.
 
 ## Library edits, radio and playlists (2026-09-23)
 
