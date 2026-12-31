@@ -1433,3 +1433,44 @@ fn playing_from_here_is_refused_where_nothing_defines_what_follows() {
         .iter()
         .any(|entry| entry.label.starts_with("Play from here")));
 }
+
+#[test]
+fn back_from_a_search_result_leads_to_the_results() {
+    let artist = |number: usize| {
+        let item = json!({
+            "name": format!("Found {number}"), "item_id": number.to_string(),
+            "provider": "library", "uri": format!("library://artist/{number}"),
+        });
+        TrackView {
+            title: format!("Found {number}"),
+            media: Some(Media::parse(&item, "artist")),
+            ..Default::default()
+        }
+    };
+    let results = |app: &App| app.focus == Focus::Search && app.content == Focus::Search;
+    let mut app = connected();
+    // Something else was open before the search.
+    let _ = app.music.navigate(Target::RecentlyAdded, "Recent".into());
+    app.results = vec![artist(1), artist(2)];
+    (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 1);
+    let opened = press(&mut app, KeyCode::Enter);
+    assert!(matches!(opened, Action::Browse { .. }) && app.focus == Focus::Music);
+    // One page deeper, back is still that page first.
+    let _ = app.music.navigate(Target::InProgress, "Deeper".into());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.title == "Found 2");
+    press(&mut app, KeyCode::Esc);
+    assert!(results(&app) && app.search_cursor == 1);
+
+    // Leaving the results without going back does not pile pages up.
+    press(&mut app, KeyCode::Enter);
+    (app.focus, app.content, app.search_cursor) = (Focus::Search, Focus::Search, 0);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.music.page.title == "Found 1");
+    press(&mut app, KeyCode::Backspace);
+    assert!(results(&app));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.target == Target::RecentlyAdded);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.focus == Focus::Music && app.music.page.target == Target::Home);
+}

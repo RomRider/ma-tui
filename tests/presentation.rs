@@ -617,3 +617,37 @@ fn local_audio_line_rejects_controls_and_is_bounded() {
     );
     assert!(line.chars().count() <= 80);
 }
+
+#[test]
+fn a_queue_error_goes_with_its_cause() {
+    let none = || Update::Queue("one".into(), Err("Player has no active queue".into()));
+    let found = || Update::Queue("one".into(), Ok(Queue::default()));
+    let mut app = App {
+        connected: true,
+        selected_id: Some("one".into()),
+        ..Default::default()
+    };
+    apply(&mut app, none());
+    assert_eq!(app.status, "Player has no active queue");
+    apply(&mut app, found());
+    assert_eq!(app.status, "");
+
+    // Something said since then stays.
+    apply(&mut app, none());
+    app.status = "Playing next".into();
+    apply(&mut app, found());
+    assert_eq!(app.status, "Playing next");
+
+    // It is not about the next player either.
+    apply(&mut app, none());
+    app.players = vec![PlayerView {
+        id: "two".into(),
+        available: true,
+        ..Default::default()
+    }];
+    app.focus = ma_tui::ui::Focus::Players;
+    let enter = crossterm::event::KeyCode::Enter;
+    app.key(enter.into());
+    assert_eq!(app.selected_id.as_deref(), Some("two"));
+    assert_eq!(app.status, "");
+}

@@ -184,6 +184,30 @@ impl App {
         })
     }
 
+    /// Show the page that `open` opens. Going back from it leads to the search
+    /// results if those are what it covers.
+    fn open_page(&mut self, open: impl FnOnce(&mut crate::music::Browser) -> Action) -> Action {
+        let from_results = self.content == Focus::Search;
+        if from_results {
+            self.music.close_results();
+        }
+        let action = open(&mut self.music);
+        self.music.page.from_results = from_results;
+        self.focus = Focus::Music;
+        self.content = Focus::Music;
+        action
+    }
+
+    /// Go back one page.
+    pub(crate) fn leave_page(&mut self) {
+        let to_results = self.music.page.from_results;
+        self.music.back();
+        if to_results {
+            self.focus = Focus::Search;
+            self.content = Focus::Search;
+        }
+    }
+
     /// Seek relative to the position already on screen, so repeated presses
     /// accumulate without a queue request each time. The next poll corrects it.
     fn seek(&mut self, delta: f64) -> Action {
@@ -242,22 +266,32 @@ impl App {
         })
     }
 
+    /// The displayed position at `now`, carrying it forward while playing.
+    pub fn position_at(&self, now: std::time::Instant) -> f64 {
+        let Some(anchor) = self.elapsed_at else {
+            return self.elapsed;
+        };
+        if !self.playing() || !self.elapsed.is_finite() {
+            return self.elapsed;
+        }
+        let elapsed = self.elapsed + now.saturating_duration_since(anchor).as_secs_f64();
+        if self.duration.is_finite() && self.duration > 0.0 {
+            elapsed.min(self.duration)
+        } else {
+            elapsed
+        }
+    }
+
     /// Carry the displayed position forward between server snapshots, which
     /// arrive far too rarely to animate a progress bar. Every snapshot replaces
     /// the value outright, so this is a display estimate and drift cannot
     /// accumulate across polls.
     pub fn advance(&mut self, now: std::time::Instant) {
-        let Some(anchor) = self.elapsed_at else {
+        if self.elapsed_at.is_none() {
             return;
-        };
+        }
+        self.elapsed = self.position_at(now);
         self.elapsed_at = Some(now);
-        if !self.playing() || !self.elapsed.is_finite() {
-            return;
-        }
-        self.elapsed += now.saturating_duration_since(anchor).as_secs_f64();
-        if self.duration.is_finite() && self.duration > 0.0 {
-            self.elapsed = self.elapsed.min(self.duration);
-        }
     }
 
     /// Bring the sleep timer shown up to date. `now` is Unix time in seconds.
@@ -312,6 +346,14 @@ impl App {
         }
     }
 
+    /// Take back what was said about a queue, unless something else was since.
+    pub(crate) fn forget_queue_error(&mut self) {
+        let error = std::mem::take(&mut self.queue_error);
+        if !error.is_empty() && self.status == error {
+            self.status.clear();
+        }
+    }
+
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
         use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
         if key.kind == KeyEventKind::Release {
@@ -343,7 +385,17 @@ impl App {
                 KeyCode::Backspace => {
                     self.query.pop();
                 }
-                KeyCode::Char(c) if !c.is_control() && self.query.len() < 256 => self.query.push(c),
+                // The last search is still there, to be changed or cleared.
+                KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.query.clear();
+                }
+                KeyCode::Char(c)
+                    if !c.is_control()
+                        && !key.modifiers.contains(KeyModifiers::CONTROL)
+                        && self.query.len() < 256 =>
+                {
+                    self.query.push(c);
+                }
                 _ => {}
             }
             return Action::None;
@@ -424,9 +476,7 @@ impl App {
             if let Some(media) = media {
                 if key.code == KeyCode::Enter {
                     if let Some(target) = media.open.clone() {
-                        self.focus = Focus::Music;
-                        self.content = Focus::Music;
-                        return self.music.open(target, &media);
+                        return self.open_page(|music| music.open(target, &media));
                     }
                 }
                 if matches!(key.code, KeyCode::Enter | KeyCode::Char('P')) {
@@ -496,7 +546,6 @@ impl App {
                 self.editing = true;
                 self.focus = Focus::Search;
                 self.content = Focus::Search;
-                self.query.clear();
                 Action::None
             }
             KeyCode::Tab | KeyCode::BackTab => {
@@ -528,7 +577,7 @@ impl App {
                         self.focus = Focus::Music;
                         self.content = Focus::Music;
                     }
-                    Focus::Music if !self.music.history.is_empty() => self.music.back(),
+                    Focus::Music if !self.music.history.is_empty() => self.leave_page(),
                     _ => {}
                 }
                 Action::None
@@ -565,7 +614,8 @@ impl App {
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
-                    self.selected_id = Some(p.id.clone());
+                    let id = p.id.clone();
+                    self.selected_id = Some(id.clone());
                     self.queue.clear();
                     self.queue_id.clear();
                     self.queue_details = serde_json::Value::Null;
@@ -574,9 +624,10 @@ impl App {
                     self.elapsed = 0.0;
                     self.elapsed_at = None;
                     self.duration = 0.0;
+                    self.forget_queue_error();
                     self.focus = Focus::Music;
                     self.content = Focus::Music;
-                    Action::Select(p.id.clone())
+                    Action::Select(id)
                 } else {
                     Action::None
                 }
@@ -800,6 +851,8 @@ pub struct App {
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
     pub status: String,
+    /// Why the queue could not be read, until it can or another is chosen.
+    pub queue_error: String,
     pub audio_status: String,
     pub focus: Focus,
     pub player_cursor: usize,
@@ -878,6 +931,7 @@ impl Default for App {
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),
+            queue_error: String::new(),
             audio_status: "Local audio · disabled".into(),
             focus: Focus::Players,
             player_cursor: 0,
@@ -1095,7 +1149,7 @@ fn hints(app: &App) -> &'static str {
         return "Enter apply filter · Esc cancel filter";
     }
     if app.editing {
-        return "Enter submit search · Esc cancel search";
+        return "Enter submit search · Ctrl-U clear · Esc cancel search";
     }
     match app.focus {
         Focus::Players => {
