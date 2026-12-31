@@ -31,7 +31,8 @@ async fn server_with(
             let len: usize = headers
                 .lines()
                 .find_map(|l| l.strip_prefix("content-length: "))
-                .unwrap()
+                // A GET, such as that of `/info`, has no body.
+                .unwrap_or("0")
                 .parse()
                 .unwrap();
             while bytes.len() < end + len {
@@ -933,6 +934,14 @@ async fn browse_routes_collections_and_provider_folders_without_player_commands(
                 provider: "provider".into(),
             },
             "music/artists/artist_tracks",
+            args.clone(),
+        ),
+        (
+            Target::AppearsOn {
+                id: "fixture".into(),
+                provider: "provider".into(),
+            },
+            "music/artists/artist_appears_on",
             args,
         ),
         (
@@ -1146,5 +1155,51 @@ async fn empty_subscriptions_and_empty_episode_listings_remain_successful() {
         assert!(items.is_empty());
         assert_eq!(next, None);
         assert_eq!(task.await.unwrap().len(), expected_requests);
+    }
+}
+
+#[tokio::test]
+async fn an_artist_page_leads_to_the_albums_of_others_where_there_are_any() {
+    use ma_tui::music::Target;
+    let album = json!([{"name": "Own", "item_id": "1", "provider": "library",
+        "uri": "library://album/1"}]);
+    // The server's schema, the artist's provider, the count it gives, the row.
+    for (schema, provider, count, expected) in [
+        (133, "library", json!(3), Some("3 albums")),
+        (133, "library", json!(1), Some("1 album")),
+        (133, "library", json!(0), None),
+        (133, "library", json!({"unexpected": true}), None),
+        (133, "spotify", Value::Null, None),
+        (65, "library", Value::Null, None),
+    ] {
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        let (own, answer) = (album.clone(), count.clone());
+        let (url, task) = server_with(move |request| {
+            if request.is_empty() {
+                return json!({"server_version": "test", "schema_version": schema});
+            }
+            if request.contains("artist_appears_on_count") {
+                seen.lock().unwrap().push(());
+                return answer.clone();
+            }
+            own.clone()
+        })
+        .await;
+        let api = ApiClient::new(&url, "test-secret").unwrap();
+        api.refresh_schema().await.unwrap();
+        let (id, provider) = ("9".to_owned(), provider.to_owned());
+        let (items, _) = api.browse(&Target::Artist { id, provider }).await.unwrap();
+        let titles: Vec<_> = items.iter().map(|item| item.title.as_str()).collect();
+        if let Some(detail) = expected {
+            assert_eq!(titles, ["Top tracks", "Appears on", "Own"]);
+            assert_eq!(items[1].detail, detail);
+            assert!(matches!(items[1].open, Some(Target::AppearsOn { .. })));
+        } else {
+            assert_eq!(titles, ["Top tracks", "Own"]);
+        }
+        // Nothing is asked that the server would not know.
+        assert_eq!(asked.lock().unwrap().is_empty(), count.is_null());
+        task.abort();
     }
 }

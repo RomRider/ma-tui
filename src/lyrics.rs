@@ -7,7 +7,7 @@
 
 use crate::{
     details::Details,
-    transcript::{LIMIT, MAX_CUES},
+    transcript::{Transcript, LIMIT, MAX_CUES},
     ui::{Action, App},
 };
 use serde_json::{json, Value};
@@ -51,6 +51,30 @@ pub fn as_transcript(value: &Value) -> Value {
         text = "";
     }
     json!([text, cues])
+}
+
+/// Whether an answer of `as_transcript` has no words in it.
+pub fn is_empty(answer: &Value) -> bool {
+    Transcript::parse(answer) == Transcript::Missing
+}
+
+/// A library track as the one of the provider it comes from.
+pub fn provider_copy(track: &Value) -> Option<Value> {
+    if track["provider"] != "library" {
+        return None;
+    }
+    let mapping = track["provider_mappings"].as_array()?.iter().find(|one| {
+        one["available"] != false
+            && ["item_id", "provider_instance"]
+                .iter()
+                .all(|key| one[key].as_str().is_some_and(|value| !value.is_empty()))
+    })?;
+    let mut copy = track.clone();
+    copy["item_id"] = mapping["item_id"].clone();
+    copy["provider"] = mapping["provider_instance"].clone();
+    // The server makes the address that belongs to these.
+    copy.as_object_mut()?.remove("uri");
+    Some(copy)
 }
 
 /// Whether a text is LRC, not plain lyrics that mention a time somewhere.

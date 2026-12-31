@@ -23,6 +23,8 @@ pub struct Queue {
     pub current_title: String,
     pub current_artist: String,
     pub elapsed: f64,
+    /// When it was at that position.
+    pub measured: Option<std::time::Instant>,
     pub duration: f64,
     pub items: Vec<QueueItem>,
 }
@@ -55,6 +57,8 @@ pub struct ApiClient {
     /// The server's API schema from `/info`, shared by every clone; 0 until
     /// known. Unknown means 2.10.x behaviour.
     schema: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// How many seconds the server's clock is ahead of ours, once known.
+    ahead: std::sync::Arc<parking_lot::Mutex<Option<f64>>>,
 }
 impl std::fmt::Debug for ApiClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -202,6 +206,7 @@ impl ApiClient {
             endpoint,
             token: token.into(),
             schema: Default::default(),
+            ahead: Default::default(),
         })
     }
     pub(crate) async fn command(&self, command: &str, args: Value) -> Result<Value> {
@@ -223,6 +228,12 @@ impl ApiClient {
             .send()
             .await
             .map_err(|_| anyhow!("Music Assistant connection failed"))?;
+        let ours = crate::clock::unix_now();
+        *self.ahead.lock() = response
+            .headers()
+            .get(reqwest::header::DATE)
+            .and_then(|date| crate::clock::server_now(ours, date.to_str().ok()?))
+            .map(|theirs| theirs - ours);
         if !response.status().is_success() {
             if response.status() == reqwest::StatusCode::METHOD_NOT_ALLOWED {
                 return Err(anyhow!("Music Assistant API rejected POST /api (HTTP 405); check the server base URL and reverse-proxy routing"));
@@ -299,6 +310,12 @@ impl ApiClient {
     }
     pub async fn queue(&self, player_id: &str) -> Result<Queue> {
         let v = self.active_queue(player_id).await?;
+        // Reading the items takes time as well, which must not count.
+        let now = std::time::Instant::now();
+        let ahead = *self.ahead.lock();
+        let measured = ahead.and_then(|ahead| {
+            now.checked_sub(crate::clock::age(&v, crate::clock::unix_now() + ahead))
+        });
         let id = text(&v, "queue_id");
         let mut items = Vec::new();
         loop {
@@ -329,6 +346,7 @@ impl ApiClient {
             current_title: current.title,
             current_artist: current.artist,
             elapsed: v["elapsed_time"].as_f64().unwrap_or_default(),
+            measured: Some(measured.unwrap_or(now)),
             duration: current.duration,
             items,
         })
@@ -556,10 +574,25 @@ impl ApiClient {
     /// may ask lyrics providers one after another before it answers.
     pub async fn lyrics(&self, uri: &str) -> Result<Value> {
         let track = self.item(uri).await?;
+        let answer = self.track_lyrics(&track).await?;
+        if !crate::lyrics::is_empty(&answer) {
+            return Ok(answer);
+        }
+        // For a library track the server only says what it stored when it last
+        // refreshed it, which it does every 90 days. It does look for those of
+        // a provider's track.
+        match crate::lyrics::provider_copy(&track) {
+            Some(copy) => self.track_lyrics(&copy).await,
+            None => Ok(answer),
+        }
+    }
+
+    async fn track_lyrics(&self, track: &Value) -> Result<Value> {
+        // The server asks LRCLIB once in 30 seconds, and has others wait.
         self.command_within(
             "metadata/get_track_lyrics",
             json!({ "track": track }),
-            std::time::Duration::from_secs(30),
+            std::time::Duration::from_secs(90),
         )
         .await
         .map(|answer| crate::lyrics::as_transcript(&answer))
