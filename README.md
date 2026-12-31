@@ -106,7 +106,8 @@ an existing file. Keep `player_id` unchanged to retain the same Music Assistant
 speaker identity; `player_name` is what this computer advertises. `spectrum`
 (`braille` or `blocks`) and `album_art` (`auto`, `kitty`, `sixel`, `blocks` or
 `off`) choose how the player draws; `key_hints` (`true` or `false`, also in F2
-settings) controls the bottom key hints. `mpris = true` enables desktop player integration;
+settings) controls the bottom key hints and `layout` (`classic` or `panes`, there
+too) how the screen is arranged. `mpris = true` enables desktop player integration;
 `notifications = true` enables track notifications. Configurations and keyring
 entries from the former `local-matui`/`matui` names are still read while no current
 one exists. Do not put tokens in TOML or Git; prefer HTTPS outside a trusted LAN.
@@ -131,6 +132,12 @@ The bottom two hint lines name the keys for the focused pane and the transport.
 Set `key_hints = false` (or toggle **Show key hints** in F2 settings) to leave a
 single status line there instead; menus and text fields still name their keys,
 and **?** lists the playback controls.
+
+`layout = "panes"` arranges the screen as bordered panes with one line per item:
+the library and players in a sidebar, one table for whatever is open, and a small
+player at the bottom. The table shows the queue until something is opened, and a
+wide window keeps the queue beside it. Pressing **b** in the table returns to the
+library. The default is `layout = "classic"`; **Layout** in F2 settings changes it.
 
 Select a speaker with Enter, then browse the **Music** pane. Home opens with
 **Continue listening**, **Unplayed podcasts**, **Recently added**, **Recently

@@ -64,7 +64,7 @@ fn settings_masks_credentials_and_never_dispatches_playback_shortcuts() {
         assert!(!text.contains("quiet secret"));
     }
     assert_eq!(app.settings.as_ref().unwrap().password, "quiet secret +np");
-    app.settings.as_mut().unwrap().field = 8;
+    app.settings.as_mut().unwrap().field = 9;
     assert_eq!(
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         Action::SaveSettings
@@ -171,4 +171,38 @@ fn saving_settings_preserves_identity_and_private_mode() {
     );
     assert_eq!(saved.player_name, "Laptop");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn settings_change_and_save_the_layout() {
+    use ma_tui::config::Layout;
+    let mut app = App {
+        settings: Some(Settings::new(Config::default())),
+        ..App::default()
+    };
+    let layout = |app: &App| app.settings.as_ref().unwrap().config.layout;
+    assert_eq!(layout(&app), Layout::Classic, "the default");
+    app.settings.as_mut().unwrap().field = 8;
+    for (key, expected) in [
+        (KeyCode::Char(' '), Layout::Panes),
+        (KeyCode::Right, Layout::Classic),
+        (KeyCode::Left, Layout::Panes),
+    ] {
+        let action = app.key(KeyEvent::new(key, KeyModifiers::NONE));
+        assert_eq!(action, Action::None);
+        assert_eq!(layout(&app), expected);
+    }
+    // The smallest window still shows the whole form.
+    for (width, height) in [(50, 16), (110, 30)] {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| ma_tui::ui::draw(frame, &mut app))
+            .unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let screen: String = cells.iter().map(|cell| cell.symbol()).collect();
+        assert!(screen.contains("Layout: Panes") && screen.contains("[ Test connection"));
+    }
+    let text = toml::to_string(&app.settings.as_ref().unwrap().config).unwrap();
+    assert_eq!(Config::parse(&text).unwrap().layout, Layout::Panes);
 }
