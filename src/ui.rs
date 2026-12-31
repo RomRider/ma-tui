@@ -312,6 +312,14 @@ impl App {
         }
     }
 
+    /// Take back what was said about a queue, unless something else was since.
+    pub(crate) fn forget_queue_error(&mut self) {
+        let error = std::mem::take(&mut self.queue_error);
+        if !error.is_empty() && self.status == error {
+            self.status.clear();
+        }
+    }
+
     pub fn key(&mut self, key: crossterm::event::KeyEvent) -> Action {
         use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
         if key.kind == KeyEventKind::Release {
@@ -574,7 +582,8 @@ impl App {
             }
             KeyCode::Enter if self.focus == Focus::Players && self.connected => {
                 if let Some(p) = self.players.get(self.player_cursor).filter(|p| p.available) {
-                    self.selected_id = Some(p.id.clone());
+                    let id = p.id.clone();
+                    self.selected_id = Some(id.clone());
                     self.queue.clear();
                     self.queue_id.clear();
                     self.queue_details = serde_json::Value::Null;
@@ -583,9 +592,10 @@ impl App {
                     self.elapsed = 0.0;
                     self.elapsed_at = None;
                     self.duration = 0.0;
+                    self.forget_queue_error();
                     self.focus = Focus::Music;
                     self.content = Focus::Music;
-                    Action::Select(p.id.clone())
+                    Action::Select(id)
                 } else {
                     Action::None
                 }
@@ -807,6 +817,8 @@ pub struct App {
     /// The running sleep timer as shown, kept up to date by `count_down`.
     pub sleep: Option<String>,
     pub status: String,
+    /// Why the queue could not be read, until it can or another is chosen.
+    pub queue_error: String,
     pub audio_status: String,
     pub focus: Focus,
     pub player_cursor: usize,
@@ -884,6 +896,7 @@ impl Default for App {
             duration: 0.0,
             sleep: None,
             status: "Disconnected".into(),
+            queue_error: String::new(),
             audio_status: "Local audio · disabled".into(),
             focus: Focus::Players,
             player_cursor: 0,
