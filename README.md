@@ -173,12 +173,12 @@ playback.
 | A in music/search | Choose Replace queue or Add to queue for selected tracks in displayed order |
 | a in music/search | Add a playable single item immediately; choose replace/add for an album, playlist or folder |
 | N in music/search | Play the highlighted item next |
-| Backspace in music | Go back, restoring the previous selection |
+| Backspace in music | Go back, restoring the previous selection; to the search results if the page was opened from them |
 | [ / ] in music | Previous / next library page (100 items per page) |
 | o in music | Cycle the library sort |
 | Ctrl-F in music | Filter the current library listing; Enter applies, Esc cancels |
 | F4 | Focus the queue pane |
-| Esc | Leave search, go back in the browser, or close a menu |
+| Esc | Leave search, go back in the browser (to the search results if the page was opened from them), or close a menu |
 | Enter in queue | Play highlighted existing queue item |
 | Delete in queue | Remove highlighted item |
 | c in queue | Clear the active queue and stop playback |
