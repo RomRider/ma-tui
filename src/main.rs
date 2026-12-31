@@ -474,7 +474,12 @@ async fn main() -> Result<()> {
             events.shutdown().await;
         }
         if let Some(audio) = audio {
-            audio.shutdown().await;
+            // A visit to the settings only interrupts what was playing.
+            if matches!(result, Ok(ui::Action::OpenSettings)) {
+                audio.shutdown().await;
+            } else {
+                audio.leave().await;
+            }
         }
         match result? {
             ui::Action::OpenSettings => setup = true,

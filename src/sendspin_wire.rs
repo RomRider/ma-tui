@@ -126,17 +126,18 @@ async fn pass(
 }
 
 /// Put the relay in front of `socket`. It ends, and closes the socket, when the
-/// stream returned here is closed or dropped.
-pub(crate) fn relay<S>(
+/// stream returned here is closed or dropped. The task ends once what was sent
+/// before that has reached the server.
+pub(crate) async fn relay<S>(
     socket: WebSocketStream<S>,
     config: WebSocketConfig,
-) -> impl std::future::Future<Output = WebSocketStream<DuplexStream>>
+) -> (WebSocketStream<DuplexStream>, tokio::task::JoinHandle<()>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     const CLOSING: Duration = Duration::from_secs(1);
     let (library, near) = tokio::io::duplex(256 * 1024);
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let near = WebSocketStream::from_raw_socket(near, Role::Server, Some(config)).await;
         let (mut to_server, from_server) = socket.split();
         let (mut to_library, from_library) = near.split();
@@ -150,7 +151,8 @@ where
         })
         .await;
     });
-    WebSocketStream::from_raw_socket(library, Role::Client, Some(config))
+    let library = WebSocketStream::from_raw_socket(library, Role::Client, Some(config)).await;
+    (library, task)
 }
 
 #[cfg(test)]
