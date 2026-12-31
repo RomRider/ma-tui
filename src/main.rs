@@ -35,6 +35,34 @@ fn dispatch(
     }
 }
 
+/// How often a copy that is not the speaker looks whether it can be.
+const TAKEOVER: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Make this computer a speaker. Must run inside the async runtime.
+fn start_speaker(
+    config: &ma_tui::config::Config,
+    token: &str,
+    schema: std::sync::Arc<std::sync::atomic::AtomicU32>,
+) -> anyhow::Result<(ma_tui::audio::AudioHandle, ma_tui::visualizer::Analyzer)> {
+    // The visualizer analyzes only what this endpoint plays.
+    let spectrum = ma_tui::visualizer::Analyzer::new();
+    let audio = ma_tui::audio::start(
+        ma_tui::audio::AudioConfig {
+            server: config.server.clone(),
+            token: token.to_owned(),
+            player_id: config.player_id.clone(),
+            player_name: config.player_name.clone(),
+            device_id: config.device_id.clone(),
+            output_buffer_frames: config.output_buffer_frames,
+            volume: config.volume,
+            muted: false,
+            schema: Some(schema),
+        },
+        Some(std::sync::Arc::new(spectrum.clone())),
+    )?;
+    Ok((audio, spectrum))
+}
+
 /// Fictional chapters at fixed starts, for the offline demo.
 fn demo_chapters(names: &[&str]) -> Vec<ma_tui::chapters::Chapter> {
     names
@@ -324,6 +352,9 @@ async fn main() -> Result<()> {
             .await
             .ok();
     }
+    // Kept while the settings are open, although the speaker is disconnected then,
+    // so that no other copy takes its place meanwhile.
+    let mut claim: Option<ma_tui::single::Claim> = None;
     let mut setup = args.setup || token.is_none() || !path.exists();
     loop {
         if setup {
@@ -349,26 +380,21 @@ async fn main() -> Result<()> {
                 let _ = api.refresh_schema().await;
             }
         });
-        // The visualizer analyzes only what this endpoint plays.
-        let spectrum = ma_tui::visualizer::Analyzer::new();
-        let audio = if (args.local || config.local_playback) && !args.remote_only {
-            Some(ma_tui::audio::start(
-                ma_tui::audio::AudioConfig {
-                    server: config.server.clone(),
-                    token: token_value.clone(),
-                    player_id: config.player_id.clone(),
-                    player_name: config.player_name.clone(),
-                    device_id: config.device_id.clone(),
-                    output_buffer_frames: config.output_buffer_frames,
-                    volume: config.volume,
-                    muted: false,
-                    schema: Some(api.schema_handle()),
-                },
-                Some(std::sync::Arc::new(spectrum.clone())),
-            )?)
-        } else {
-            None
+        let local = (args.local || config.local_playback) && !args.remote_only;
+        if !local {
+            claim = None;
+        } else if claim.is_none() {
+            claim = ma_tui::single::claim(&config.player_id).await;
+        }
+        let schema = api.schema_handle();
+        let mut speaker = match claim {
+            Some(_) => Some(start_speaker(&config, token_value, schema.clone())?),
+            None => None,
         };
+        // Another copy already is this speaker, which this one still controls.
+        let elsewhere = local && claim.is_none();
+        let mut tell = elsewhere;
+        let mut waiting = elsewhere.then(std::time::Instant::now);
         // The server says when something changed; polling is the safety net.
         let (events, stream) = match ma_tui::events::Events::start(&config.server, token_value) {
             Ok((events, stream)) => (Some(events), Some(stream)),
@@ -380,8 +406,8 @@ async fn main() -> Result<()> {
         let requests = controller.requests.clone();
         let refresh = controller.requests.clone();
         let selection = controller.selection.clone();
-        let audio_status = audio.as_ref().map(|a| a.status.clone());
-        let local_id = if audio.is_some() {
+        let mut audio_status = speaker.as_ref().map(|(audio, _)| audio.status.clone());
+        let local_id = if local {
             Some(config.player_id.as_str())
         } else {
             None
@@ -389,19 +415,27 @@ async fn main() -> Result<()> {
         let mut app = App {
             // Only real device output produces samples; a remote speaker
             // never routes audio through this machine.
-            spectrum: audio.as_ref().map(|_| spectrum.clone()),
+            spectrum: speaker.as_ref().map(|(_, spectrum)| spectrum.clone()),
             spectrum_style: config.spectrum,
             key_hints: config.key_hints,
             renderer,
             local_endpoint: local_id.map(str::to_owned),
+            speaker_elsewhere: elsewhere,
             ..App::default()
         };
+        if elsewhere {
+            app.audio_status = "Local audio · in another MA-TUI".into();
+        }
         let server_base = config.server.trim_end_matches('/').to_owned();
+        // The media controls belong to the copy that is the speaker.
+        let (media_wanted, wanted) = tokio::sync::watch::channel(!elsewhere);
         let (mut mpris_state, mut mpris_commands, mpris) = if config.mpris {
             let (state, receiver) =
                 tokio::sync::watch::channel(ma_tui::mpris::NowPlaying::default());
             let (commands, actions) = tokio::sync::mpsc::unbounded_channel();
-            match ma_tui::mpris::Mpris::start(commands, receiver, config.notifications).await {
+            match ma_tui::mpris::Mpris::start(commands, receiver, config.notifications, wanted)
+                .await
+            {
                 Ok(mpris) => (Some(state), Some(actions), Some(mpris)),
                 Err(error) => {
                     app.status = format!("Media keys unavailable: {error}");
@@ -427,6 +461,33 @@ async fn main() -> Result<()> {
                 if let Some(endpoint) = local_id {
                     if let Some(id) = ma_tui::presentation::select_local(app, endpoint) {
                         let _ = selection.send(Some(id));
+                        changed = true;
+                    }
+                }
+                // Connecting says something of its own, so this comes after it.
+                if tell && app.connected {
+                    app.status = ui::ELSEWHERE.into();
+                    tell = false;
+                    changed = true;
+                }
+                // That copy may have quit, or worse, since the last look.
+                if waiting.is_some_and(|last| last.elapsed() >= TAKEOVER) {
+                    waiting = Some(std::time::Instant::now());
+                    claim = ma_tui::single::try_claim(&config.player_id);
+                    if claim.is_some() {
+                        waiting = None;
+                        tell = false;
+                        app.speaker_elsewhere = false;
+                        let _ = media_wanted.send(true);
+                        app.status = match start_speaker(&config, token_value, schema.clone()) {
+                            Ok((audio, spectrum)) => {
+                                app.spectrum = Some(spectrum.clone());
+                                audio_status = Some(audio.status.clone());
+                                speaker = Some((audio, spectrum));
+                                ui::TAKEN_OVER.into()
+                            }
+                            Err(error) => format!("Local audio could not start: {error}"),
+                        };
                         changed = true;
                     }
                 }
@@ -473,7 +534,7 @@ async fn main() -> Result<()> {
         if let Some(events) = events {
             events.shutdown().await;
         }
-        if let Some(audio) = audio {
+        if let Some((audio, _)) = speaker {
             // A visit to the settings only interrupts what was playing.
             if matches!(result, Ok(ui::Action::OpenSettings)) {
                 audio.shutdown().await;

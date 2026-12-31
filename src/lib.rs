@@ -18,6 +18,7 @@ pub mod music;
 pub mod playlists;
 pub mod presentation;
 pub mod settings;
+pub mod single;
 pub mod sleep;
 pub mod terminal_ui;
 pub mod text;
