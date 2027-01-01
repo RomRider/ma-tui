@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.3.0](https://github.com/RomRider/ma-tui/compare/v2.2.0...v2.3.0) (2027-01-01)
+
+
+### Features
+
+* give a roomy queue a column of albums ([#10](https://github.com/RomRider/ma-tui/issues/10)) ([b8e95ac](https://github.com/RomRider/ma-tui/commit/b8e95ac10c5f15ab0724d90f807c0f5fd421b53c))
+* page through a list with the mouse ([#15](https://github.com/RomRider/ma-tui/issues/15)) ([364bdeb](https://github.com/RomRider/ma-tui/commit/364bdeb6a49401692d9bd54b6e14cd53f4d5760c))
+
+
+### Bug Fixes
+
+* update zbus and audit dependencies only when they change ([#16](https://github.com/RomRider/ma-tui/issues/16)) ([f8b4017](https://github.com/RomRider/ma-tui/commit/f8b40171f1a5de860bc2c81a551c698bf83abe53))
+
 ## [2.2.0](https://github.com/RomRider/ma-tui/compare/v2.1.0...v2.2.0) (2026-12-26)
 
 
