@@ -1,0 +1,44 @@
+# Known vulnerabilities in the locked dependencies. This runs on a pull request
+# only when it changes the dependencies. Advisories published later are left to
+# Dependabot security updates. Releases do not wait for it.
+name: Audit
+
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/audit.toml
+      - .github/workflows/audit.yml
+  workflow_dispatch:
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  advisory-audit:
+    name: RustSec advisory audit
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: Cache audit build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: cargo-audit-0.22.2
+
+      - name: Install pinned audit tool
+        run: cargo install cargo-audit --version 0.22.2 --locked
+
+      # Fail directly on advisories, including on fork and Dependabot PRs.
+      # Do not create issues or require a write-capable GitHub token.
+      - name: Audit locked dependencies
+        run: cargo audit --file Cargo.lock
