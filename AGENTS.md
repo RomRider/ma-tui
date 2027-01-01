@@ -57,17 +57,16 @@ uv run --with pyte python tests/settings_smoke.py target/release/ma-tui
 
 ## Definition of done
 
-- Start from a GitHub Issue that states the goal, non-goals, acceptance criteria, and how to prove them.
 - The four pull-request commands above, plus `cargo audit --file Cargo.lock` from cargo-audit 0.22.2, pass locally. Paste that output in the PR body. If a command could not be run, name it and why.
 - Every bug fix adds a regression test that fails before the fix.
 - A change visible in the TUI includes a terminal screenshot or recording.
-- The PR links the Issue and states what was not done.
+- The PR states its goal and what was not done. It links the GitHub Issue if there is one; none is required.
 
 ## Boundaries
 
-- Open draft pull requests only. Never push to `main`.
+- Changes go through pull requests, which need not be drafts. Never push to `main`.
 - Never force-push, delete branches or tags, or create tags or releases. Releases follow `docs/releasing.md` and need explicit authorization.
-- No major dependency bumps. No edits to `.github/`, packaging or release scripts, or secrets, unless the Issue asks for that change.
+- No major dependency bumps. No edits to `.github/`, packaging or release scripts, or secrets, unless the task asks for that change.
 - Never weaken or delete a test to make CI pass.
 - Keep a pull request to about 400 changed lines. Split work that would exceed that.
 - When a requirement is ambiguous, ask in the PR instead of guessing.
