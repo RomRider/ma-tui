@@ -12,7 +12,7 @@ MA-TUI (`ma-tui`, v1.3.0, MIT) is a Linux terminal controller and local player f
 - `tests/` — Rust tests, Python PTY smokes, and `tests/packaging_build_input.py`.
 - `packaging/` — Arch staging, Flatpak build and verify, `ci_build.py`, and `release.py`. Shipping steps are in `docs/releasing.md`.
 - `docs/` — `architecture.md`, `development-environment.md`, `releasing.md`, `audio-troubleshooting.md`.
-- `.github/workflows/` — `ci.yml` for the checks, `release.yml` for releases, and `pack.yml`, which builds their archives. `Cargo.lock` is committed.
+- `.github/workflows/` — `ci.yml` for the checks, `audit.yml` for the advisory audit, `release.yml` for releases, and `pack.yml`, which builds their archives. `Cargo.lock` is committed.
 
 ## Commands
 
@@ -36,7 +36,7 @@ python3 packaging/ci_build.py
 
 `packaging/ci_build.py` requires a clean tree and the GitHub Actions environment of a main push or manual dispatch (ref, event, SHA, repository, and origin). It is not a pull-request check.
 
-**RustSec advisory audit** on every pull request. The job fails on advisories and does not open issues:
+**RustSec advisory audit**, in `.github/workflows/audit.yml`, on pull requests that change `Cargo.toml` or `Cargo.lock`. Dependabot security updates cover advisories published later. Releases do not wait for it. The job fails on advisories and does not open issues:
 
 ```sh
 cargo install cargo-audit --version 0.22.2 --locked
@@ -57,7 +57,7 @@ uv run --with pyte python tests/settings_smoke.py target/release/ma-tui
 
 ## Definition of done
 
-- The four pull-request commands above, plus `cargo audit --file Cargo.lock` from cargo-audit 0.22.2, pass locally. Paste that output in the PR body. If a command could not be run, name it and why.
+- The four pull-request commands above, plus `cargo audit --file Cargo.lock` from cargo-audit 0.22.2 when the dependencies change, pass locally. Paste that output in the PR body. If a command could not be run, name it and why.
 - Every bug fix adds a regression test that fails before the fix.
 - A change visible in the TUI includes a terminal screenshot or recording.
 - The PR states its goal and what was not done. It links the GitHub Issue if there is one; none is required.
