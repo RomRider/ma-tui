@@ -37,6 +37,8 @@ pub enum Spot {
     Update,
     /// The label of a pane that starts its filter, or clears the one it has.
     Filter(Pane),
+    /// The label that turns the browser to its next page, or the one before.
+    Page(bool),
     /// A label that stands for a key.
     Key(KeyCode),
     Progress,
@@ -397,6 +399,10 @@ fn click(app: &mut App, hit: Option<(Rect, Spot)>, column: u16, row: u16) -> Opt
             }
             app.clear_filter();
             Some(Action::None)
+        }
+        Spot::Page(next) => {
+            show(app, Pane::Music);
+            Some(press(app, KeyCode::Char(if next { ']' } else { '[' })))
         }
         Spot::Update => app.update.map(Action::OpenRelease),
         Spot::Key(code) => Some(press(app, code)),

@@ -3,7 +3,7 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ma_tui::{
     controls::Command,
     mouse,
-    music::{Media, Target},
+    music::{Kind, Media, Order, Target, PAGE_SIZE},
     ui::{self, Action, App, Focus, PlayerView, TrackView},
 };
 use serde_json::json;
@@ -939,4 +939,90 @@ fn a_newer_version_is_named_in_the_border_and_opens_its_page() {
         let row: String = cells[..width as usize].iter().map(|c| c.symbol()).collect();
         assert!(row.contains(" Search ") && row.contains(" 9.8.7 "), "{row}");
     }
+}
+
+/// A podcast or a library list, at the page that starts at `offset`.
+fn paged(app: &mut App, target: impl Fn(usize) -> Target, offset: usize, more: bool) {
+    let _ = app.music.navigate(target(offset), "Listing".into());
+    let next = more.then(|| target(offset + PAGE_SIZE));
+    let items = vec![Media::folder("An entry", Target::Home)];
+    app.music.apply(app.music.generation, Ok((items, next)));
+}
+
+fn podcast(offset: usize) -> Target {
+    Target::Podcast {
+        id: "show".into(),
+        provider: "library".into(),
+        offset,
+    }
+}
+
+fn tracks(offset: usize) -> Target {
+    Target::Library {
+        kind: Kind::Tracks,
+        offset,
+        favorite: false,
+        search: None,
+        order: Order::Name,
+    }
+}
+
+#[test]
+fn labels_turn_the_pages_whichever_pane_has_the_keys() {
+    for target in [podcast as fn(usize) -> Target, tracks] {
+        let mut app = app();
+        paged(&mut app, target, 0, true);
+        let text = screen(&mut app).concat();
+        assert!(text.contains(" page 1 · Next › ") && !text.contains("‹ Prev"));
+
+        app.focus = Focus::Players;
+        let turned = send(&mut app, "Next ›", CLICK);
+        assert!(
+            matches!(turned, Some(Action::Browse { target: to, .. }) if to == target(PAGE_SIZE))
+        );
+        assert!(app.focus == Focus::Music);
+        // Until the page is there, the keys do nothing.
+        let text = screen(&mut app).concat();
+        assert!(text.contains(" page 2 ") && !text.contains("Next ›"));
+
+        let items = vec![Media::folder("An entry", Target::Home)];
+        app.music.apply(app.music.generation, Ok((items, None)));
+        let text = screen(&mut app).concat();
+        assert!(text.contains(" ‹ Prev · page 2 ") && !text.contains("Next ›"));
+        send(&mut app, "‹ Prev", CLICK);
+        assert!(app.music.page.target == target(0));
+    }
+}
+
+#[test]
+fn a_list_of_one_page_has_no_page_labels() {
+    let mut app = app();
+    paged(&mut app, tracks, 0, false);
+    assert!(!screen(&mut app).concat().contains("page 1"));
+}
+
+#[test]
+fn without_the_mouse_the_page_label_names_the_keys() {
+    let mut app = app();
+    app.mouse = mouse::Mouse::new(false);
+    paged(&mut app, podcast, PAGE_SIZE, true);
+    assert!(screen(&mut app).concat().contains(" [ · page 2 · ] "));
+}
+
+#[test]
+fn a_narrow_browser_shortens_the_page_labels_and_then_the_source() {
+    let mut app = app();
+    paged(&mut app, tracks, PAGE_SIZE, true);
+    let sources = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight",
+    ];
+    app.music.page.items[0].sources = sources.map(|name| format!("source-{name}")).to_vec();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(50, 34)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
+    let cells = &terminal.backend().buffer().content;
+    let row = |row: &[ratatui::buffer::Cell]| row.iter().map(|cell| cell.symbol()).collect();
+    let rows: Vec<String> = cells.chunks(50).map(row).collect();
+    let border = rows.iter().find(|row| row.contains(" ‹ 2 › "));
+    let border = border.unwrap_or_else(|| panic!("{}", rows.join("\n")));
+    assert!(border.to_lowercase().contains("source-one"), "{border}");
 }

@@ -874,22 +874,100 @@ fn listing(app: &App) -> String {
     if !page.selected.is_empty() {
         title.push_str(&format!(" · {} selected", page.selected.len()));
     }
-    if let Target::Library {
-        offset,
-        search,
-        order,
-        ..
-    } = &page.target
-    {
+    if let Target::Library { search, order, .. } = &page.target {
         if let Some(search) = search {
             title.push_str(&format!(" · filter \"{search}\""));
         }
         title.push_str(&format!(" · {}", order.label()));
-        if *offset >= PAGE_SIZE || page.next.is_some() {
-            title.push_str(&format!(" · page {}", *offset / PAGE_SIZE + 1));
-        }
     }
     title
+}
+
+/// Number the page of a list that has more than one in the bottom border of
+/// `area`, between what leads to the others. Without the mouse that is their
+/// keys. Returns the columns this takes.
+fn page_label(frame: &mut Frame, app: &App, area: Rect, focused: bool) -> u16 {
+    let page = &app.music.page;
+    let Some(offset) = page.offset() else {
+        return 0;
+    };
+    if (offset < PAGE_SIZE && page.next.is_none()) || area.height < 3 {
+        return 0;
+    }
+    let number = (offset / PAGE_SIZE + 1).to_string();
+    let label = |full: bool| {
+        let end = |next: bool| {
+            let there = if next {
+                page.next.is_some()
+            } else {
+                offset >= PAGE_SIZE
+            };
+            // Neither does anything until the page is there.
+            if !there || app.music.loading {
+                return None;
+            }
+            if !app.mouse.enabled {
+                let shortcut = if next {
+                    Shortcut::NextPage
+                } else {
+                    Shortcut::PreviousPage
+                };
+                return app.keys.name(shortcut);
+            }
+            let text = match (next, full) {
+                (false, true) => "‹ Prev",
+                (false, false) => "‹",
+                (true, true) => "Next ›",
+                (true, false) => "›",
+            };
+            Some(text.to_owned())
+        };
+        let (gap, middle) = if full {
+            (" · ", format!("page {number}"))
+        } else {
+            (" ", number.clone())
+        };
+        let before = end(false).map_or(" ".into(), |text| format!(" {text}{gap}"));
+        let after = end(true).map_or(" ".into(), |text| format!("{gap}{text} "));
+        [before, middle, after]
+    };
+    let wide = |label: &[String; 3]| ui::columns(&label.concat()) as u16;
+    let mut parts = label(true);
+    // The other half is for the source of the selected item.
+    if wide(&parts) > area.width / 2 {
+        parts = label(false);
+    }
+    let width = wide(&parts);
+    if width + 2 > area.width {
+        return 0;
+    }
+    let place = Rect {
+        x: area.right() - 1 - width,
+        y: area.bottom() - 1,
+        width,
+        height: 1,
+    };
+    let colour = if focused {
+        app.palette.accent
+    } else {
+        app.palette.secondary
+    };
+    frame.render_widget(
+        Paragraph::new(parts.concat()).style(Style::default().fg(colour)),
+        place,
+    );
+    if app.mouse.enabled {
+        let [before, _, after] = parts.map(|part| ui::columns(&part) as u16);
+        let end = |x, width| Rect { x, width, ..place };
+        if before > 1 {
+            app.mouse.add(end(place.x, before), Spot::Page(false));
+        }
+        if after > 1 {
+            let x = place.right() - after;
+            app.mouse.add(end(x, after), Spot::Page(true));
+        }
+    }
+    width
 }
 
 fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
@@ -906,6 +984,7 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
     }
     let outer = area;
     let mut area = pane(frame, area, palette, &title, focused);
+    let taken = page_label(frame, app, outer, focused);
     if !browser.filtering && !browser.loading && browser.error.is_empty() {
         let searched = matches!(
             &browser.page.target,
@@ -1032,7 +1111,11 @@ fn draw_music(frame: &mut Frame, app: &App, area: Rect) {
     }
     .draw(frame, app, area);
     if focused {
-        spell_out(frame, app, outer, items.get(browser.page.cursor));
+        let room = Rect {
+            width: outer.width - taken,
+            ..outer
+        };
+        spell_out(frame, app, room, items.get(browser.page.cursor));
     }
 }
 
