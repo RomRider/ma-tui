@@ -791,6 +791,8 @@ fn page_back_uses_history_or_reloads_in_place() {
         .apply(app.music.generation, Ok((vec![track()], None)));
     assert_eq!(press(&mut app, KeyCode::Char('[')), Action::None);
     assert_eq!(app.status, "Already on the first page");
+    assert_eq!(press(&mut app, KeyCode::Char(']')), Action::None);
+    assert_eq!(app.status, "Already on the last page");
 }
 
 #[test]

@@ -93,7 +93,7 @@ These are the keys MA-TUI comes with:
 | a in music/search | Add a playable single item immediately; choose replace/add for an album, playlist or folder |
 | N in music/search | Play the highlighted item next |
 | Backspace in music | Go back, restoring the previous selection |
-| [ / ] in music | Previous / next library page (100 items per page) |
+| [ / ] in music | Previous / next page of a library list or a podcast (100 items per page) |
 | o in music | Cycle the library sort |
 | t / Ctrl-F | Filter a library listing on the server; Enter applies, Esc cancels. Also narrow an open page, the queue or the search results as you type; Enter keeps the filter, Esc clears it. Some terminals keep Ctrl-F to themselves |
 | F4 | Focus the queue pane |
@@ -121,7 +121,8 @@ The wheel moves through the list under the pointer, and changes the volume over 
 player. Click the progress bar to seek, the title to pause or resume, and the cover to
 show or hide the now playing panel. When there is a newer version, the search box names it;
 click that to open its release page, or to see the address when you are connected over SSH. **‹ Back** in a title goes back, and the **Queue**
-box shows or hides the queue.
+box shows or hides the queue. A list with more than one page has **‹** and **›**
+beside its number at the bottom right; without the mouse their keys are there instead.
 
 Hold **Shift** to select text, or set `mouse = false`.
 

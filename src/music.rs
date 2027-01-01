@@ -565,6 +565,14 @@ pub struct Page {
     pub from_results: bool,
 }
 impl Page {
+    /// Where this page starts in its list, for a list that has pages.
+    pub fn offset(&self) -> Option<usize> {
+        match self.target {
+            Target::Library { offset, .. } | Target::Podcast { offset, .. } => Some(offset),
+            _ => None,
+        }
+    }
+
     /// Whether this page lists one album or playlist, in its own order.
     pub fn is_ordered_collection(&self) -> bool {
         !self.uri.is_empty()
@@ -1727,6 +1735,10 @@ pub fn key(app: &mut App, key: KeyEvent) -> Option<Action> {
             Some(if let Some(target) = app.music.page.next.clone() {
                 app.music.navigate(target, app.music.page.title.clone())
             } else {
+                // After an error nobody knows whether there is another.
+                if app.music.error.is_empty() && app.music.page.offset().is_some() {
+                    app.status = "Already on the last page".into();
+                }
                 Action::None
             })
         }
