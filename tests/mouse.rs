@@ -967,35 +967,67 @@ fn tracks(offset: usize) -> Target {
     }
 }
 
+/// Where the arrows after the number of the page are, and whether each is dim.
+fn arrows(app: &mut App, number: usize) -> [(u16, u16, bool); 2] {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 34)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let text = format!(" page {number} ‹  › ╯");
+    let wide = text.chars().count() as u16;
+    let at =
+        |x: u16, y: u16| -> String { (x..x + wide).map(|x| buffer[(x, y)].symbol()).collect() };
+    let (x, y) = (0..34)
+        .flat_map(|y| (0..=120 - wide).map(move |x| (x, y)))
+        .find(|(x, y)| at(*x, *y) == text)
+        .unwrap_or_else(|| panic!("no {text}"));
+    let dim = ratatui::style::Modifier::DIM;
+    [x + wide - 6, x + wide - 3].map(|x| (x, y, buffer[(x, y)].modifier.contains(dim)))
+}
+
 #[test]
-fn labels_turn_the_pages_whichever_pane_has_the_keys() {
+fn arrows_turn_the_pages_whichever_pane_has_the_keys_and_stay_in_place() {
     for target in [podcast as fn(usize) -> Target, tracks] {
         let mut app = app();
         paged(&mut app, target, 0, true);
-        let text = screen(&mut app).concat();
-        assert!(text.contains(" page 1 · Next › ") && !text.contains("‹ Prev"));
+        let [(left, row, first), (right, _, last)] = arrows(&mut app, 1);
+        assert!(first && !last);
+        // One that leads nowhere says so.
+        assert!(at(&mut app, left, row, CLICK) == Some(Action::None));
+        assert_eq!(app.status, "Already on the first page");
 
         app.focus = Focus::Players;
-        let turned = send(&mut app, "Next ›", CLICK);
+        arrows(&mut app, 1);
+        let turned = at(&mut app, right, row, CLICK);
         assert!(
             matches!(turned, Some(Action::Browse { target: to, .. }) if to == target(PAGE_SIZE))
         );
         assert!(app.focus == Focus::Music);
         // Until the page is there, the keys do nothing.
-        let text = screen(&mut app).concat();
-        assert!(text.contains(" page 2 ") && !text.contains("Next ›"));
+        let loading = [(left, row, true), (right, row, true)];
+        assert_eq!(arrows(&mut app, 2), loading);
 
         let items = vec![Media::folder("An entry", Target::Home)];
         app.music.apply(app.music.generation, Ok((items, None)));
-        let text = screen(&mut app).concat();
-        assert!(text.contains(" ‹ Prev · page 2 ") && !text.contains("Next ›"));
-        send(&mut app, "‹ Prev", CLICK);
+        assert_eq!(
+            arrows(&mut app, 2),
+            [(left, row, false), (right, row, true)]
+        );
+        assert!(at(&mut app, right, row, CLICK) == Some(Action::None));
+        assert_eq!(app.status, "Already on the last page");
+        at(&mut app, left, row, CLICK);
         assert!(app.music.page.target == target(0));
+
+        // A longer number does not move them either.
+        paged(&mut app, target, 9 * PAGE_SIZE, true);
+        assert_eq!(
+            arrows(&mut app, 10),
+            [(left, row, false), (right, row, false)]
+        );
     }
 }
 
 #[test]
-fn a_list_of_one_page_has_no_page_labels() {
+fn a_list_of_one_page_has_no_arrows() {
     let mut app = app();
     paged(&mut app, tracks, 0, false);
     assert!(!screen(&mut app).concat().contains("page 1"));
@@ -1006,11 +1038,11 @@ fn without_the_mouse_the_page_label_names_the_keys() {
     let mut app = app();
     app.mouse = mouse::Mouse::new(false);
     paged(&mut app, podcast, PAGE_SIZE, true);
-    assert!(screen(&mut app).concat().contains(" [ · page 2 · ] "));
+    assert!(screen(&mut app).concat().contains(" page 2 [  ] "));
 }
 
 #[test]
-fn a_narrow_browser_shortens_the_page_labels_and_then_the_source() {
+fn a_narrow_browser_cuts_the_source_before_the_page_arrows() {
     let mut app = app();
     paged(&mut app, tracks, PAGE_SIZE, true);
     let sources = [
@@ -1022,7 +1054,7 @@ fn a_narrow_browser_shortens_the_page_labels_and_then_the_source() {
     let cells = &terminal.backend().buffer().content;
     let row = |row: &[ratatui::buffer::Cell]| row.iter().map(|cell| cell.symbol()).collect();
     let rows: Vec<String> = cells.chunks(50).map(row).collect();
-    let border = rows.iter().find(|row| row.contains(" ‹ 2 › "));
+    let border = rows.iter().find(|row| row.contains(" page 2 ‹  › ╯"));
     let border = border.unwrap_or_else(|| panic!("{}", rows.join("\n")));
     assert!(border.to_lowercase().contains("source-one"), "{border}");
 }

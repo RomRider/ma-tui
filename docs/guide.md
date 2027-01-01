@@ -121,8 +121,8 @@ The wheel moves through the list under the pointer, and changes the volume over 
 player. Click the progress bar to seek, the title to pause or resume, and the cover to
 show or hide the now playing panel. When there is a newer version, the search box names it;
 click that to open its release page, or to see the address when you are connected over SSH. **‹ Back** in a title goes back, and the **Queue**
-box shows or hides the queue. A list with more than one page has **‹ Prev** and **Next ›**
-at the bottom right; without the mouse their keys are there instead.
+box shows or hides the queue. A list with more than one page has **‹** and **›**
+beside its number at the bottom right; without the mouse their keys are there instead.
 
 Hold **Shift** to select text, or set `mouse = false`.
 

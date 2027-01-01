@@ -884,60 +884,48 @@ fn listing(app: &App) -> String {
 }
 
 /// Number the page of a list that has more than one in the bottom border of
-/// `area`, between what leads to the others. Without the mouse that is their
-/// keys. Returns the columns this takes.
+/// `area`, before the arrows to the others. Without the mouse these are their
+/// keys. They stay where they are on every page, dimmed where they lead
+/// nowhere. Returns the columns this takes.
 fn page_label(frame: &mut Frame, app: &App, area: Rect, focused: bool) -> u16 {
     let page = &app.music.page;
     let Some(offset) = page.offset() else {
         return 0;
     };
-    if (offset < PAGE_SIZE && page.next.is_none()) || area.height < 3 {
+    let ends = [offset >= PAGE_SIZE, page.next.is_some()];
+    if ends == [false, false] || area.height < 3 {
         return 0;
     }
-    let number = (offset / PAGE_SIZE + 1).to_string();
-    let label = |full: bool| {
-        let end = |next: bool| {
-            let there = if next {
-                page.next.is_some()
-            } else {
-                offset >= PAGE_SIZE
-            };
-            // Neither does anything until the page is there.
-            if !there || app.music.loading {
-                return None;
-            }
-            if !app.mouse.enabled {
-                let shortcut = if next {
-                    Shortcut::NextPage
-                } else {
-                    Shortcut::PreviousPage
-                };
-                return app.keys.name(shortcut);
-            }
-            let text = match (next, full) {
-                (false, true) => "‹ Prev",
-                (false, false) => "‹",
-                (true, true) => "Next ›",
-                (true, false) => "›",
-            };
-            Some(text.to_owned())
-        };
-        let (gap, middle) = if full {
-            (" · ", format!("page {number}"))
-        } else {
-            (" ", number.clone())
-        };
-        let before = end(false).map_or(" ".into(), |text| format!(" {text}{gap}"));
-        let after = end(true).map_or(" ".into(), |text| format!("{gap}{text} "));
-        [before, middle, after]
+    let colour = if focused {
+        app.palette.accent
+    } else {
+        app.palette.secondary
     };
-    let wide = |label: &[String; 3]| ui::columns(&label.concat()) as u16;
-    let mut parts = label(true);
-    // The other half is for the source of the selected item.
-    if wide(&parts) > area.width / 2 {
-        parts = label(false);
+    let style = Style::default().fg(colour);
+    let arrows = if app.mouse.enabled {
+        ["‹", "›"].map(|arrow| format!(" {arrow} "))
+    } else {
+        [Shortcut::PreviousPage, Shortcut::NextPage].map(|shortcut| {
+            let key = app.keys.name(shortcut);
+            key.map_or(String::new(), |key| format!(" {key} "))
+        })
+    };
+    let widths = [0, 1].map(|end: usize| ui::columns(&arrows[end]) as u16);
+    let number = format!(" page {}", offset / PAGE_SIZE + 1);
+    let mut line = Line::styled(number, style);
+    for (arrow, there) in arrows.into_iter().zip(ends) {
+        // Neither does anything until the page is there.
+        let style = if there && !app.music.loading {
+            style
+        } else {
+            style.fg(app.palette.secondary).add_modifier(Modifier::DIM)
+        };
+        line.push_span(Span::styled(arrow, style));
     }
-    let width = wide(&parts);
+    if widths == [0, 0] {
+        line.push_span(" ");
+    }
+    let width = line.width() as u16;
     if width + 2 > area.width {
         return 0;
     }
@@ -947,25 +935,13 @@ fn page_label(frame: &mut Frame, app: &App, area: Rect, focused: bool) -> u16 {
         width,
         height: 1,
     };
-    let colour = if focused {
-        app.palette.accent
-    } else {
-        app.palette.secondary
-    };
-    frame.render_widget(
-        Paragraph::new(parts.concat()).style(Style::default().fg(colour)),
-        place,
-    );
+    frame.render_widget(Paragraph::new(line), place);
     if app.mouse.enabled {
-        let [before, _, after] = parts.map(|part| ui::columns(&part) as u16);
         let end = |x, width| Rect { x, width, ..place };
-        if before > 1 {
-            app.mouse.add(end(place.x, before), Spot::Page(false));
-        }
-        if after > 1 {
-            let x = place.right() - after;
-            app.mouse.add(end(x, after), Spot::Page(true));
-        }
+        let next = place.right() - widths[1];
+        app.mouse
+            .add(end(next - widths[0], widths[0]), Spot::Page(false));
+        app.mouse.add(end(next, widths[1]), Spot::Page(true));
     }
     width
 }

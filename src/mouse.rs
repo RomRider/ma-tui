@@ -37,7 +37,7 @@ pub enum Spot {
     Update,
     /// The label of a pane that starts its filter, or clears the one it has.
     Filter(Pane),
-    /// The label that turns the browser to its next page, or the one before.
+    /// The arrow that turns the browser to its next page, or the one before.
     Page(bool),
     /// A label that stands for a key.
     Key(KeyCode),
